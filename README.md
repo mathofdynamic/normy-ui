@@ -21,6 +21,7 @@ pnpm dev            # http://localhost:3000  (use --port 3001 if 3000 is taken)
 ```
 
 Open **`/studio`**. The first visit asks you to pick a starting look.
+Step-by-step setup, production build, tests and troubleshooting: [RUNNING.md](RUNNING.md).
 
 ## How you work in the Studio
 

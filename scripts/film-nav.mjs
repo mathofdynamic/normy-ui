@@ -3,6 +3,7 @@
 // Writes screenshots/film/<case>/NNN.jpg plus a summary of how much each frame differs from the last.
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { launch } from "./launch-browser.mjs";
+import { openLibrary } from "./open-library.mjs";
 
 const BASE = process.env.URL ?? "http://localhost:3001";
 const MODE = process.env.MODE ?? "preview";
@@ -49,12 +50,10 @@ if (MODE === "load") {
   await film("load-pricing", () => p.goto(BASE + "/preview/pricing"), 3000);
 }
 if (MODE === "studio") {
-  await p.goto(BASE + "/studio", { waitUntil: "load" });
+  await openLibrary(p, BASE, { id: "showcase", name: "Showcase" });
   await p.waitForTimeout(4000);
   await film("studio-switch-page", async () => {
-    await p.locator("select.st-page-pick, .st-page-pick select").first().selectOption({ label: "Pricing" }).catch(async () => {
-      await p.locator(".st-page-pick").first().click();
-    });
+    await p.locator(".st-nav-row", { hasText: /^Pricing$/ }).click();
   }, 3500);
 }
 await b.close();

@@ -10,6 +10,7 @@ import { BREAKPOINTS, type Category, type ComponentDef, type GroupId, type Prope
 import { PropertyControl } from "./controls";
 import { Inspector, matchSearch } from "./inspector";
 import { useStudio } from "./store";
+import { Pick } from "./menu";
 
 /* ------------------------------------------------------------------ *
  * Edit panel — click something in the preview, change how it looks.
@@ -207,13 +208,13 @@ function Target({ def }: { def: ComponentDef }) {
               <small>Just the “{scope.variant ?? variant ?? variants[0]}” {plural.toLowerCase()}</small>
             </button>
             {which === "variant" ? (
-              <select className="st-in" aria-label="Variant" value={scope.variant} onChange={(e) => patch({ variant: e.target.value })}>
+              <Pick className="st-in" aria-label="Variant" value={scope.variant} onChange={(e) => patch({ variant: e.target.value })}>
                 {variants.map((v) => (
                   <option key={v} value={v}>
                     {v}
                   </option>
                 ))}
-              </select>
+              </Pick>
             ) : null}
           </div>
         ) : null}
@@ -228,7 +229,7 @@ function Target({ def }: { def: ComponentDef }) {
               <small>{instance ? `The ${def.label.toLowerCase()} you clicked (#${instance})` : "One specific element on this page"}</small>
             </button>
             {which === "one" ? (
-              <select className="st-in" aria-label="Instance" value={scope.instance} onChange={(e) => patch({ instance: e.target.value })}>
+              <Pick className="st-in" aria-label="Instance" value={scope.instance} onChange={(e) => patch({ instance: e.target.value })}>
                 {instances
                   .filter((i) => i.component === def.type)
                   .map((i) => (
@@ -236,7 +237,7 @@ function Target({ def }: { def: ComponentDef }) {
                       #{i.id}
                     </option>
                   ))}
-              </select>
+              </Pick>
             ) : null}
           </div>
         ) : null}
@@ -292,34 +293,34 @@ function Conditions({ def }: { def: ComponentDef }) {
         <div className="st-more-grid">
           <label>
             <span className="st-label">Screen</span>
-            <select className="st-in" value={scope.bp ?? ""} onChange={(e) => patch({ bp: (e.target.value || undefined) as Scope["bp"] })} aria-label="Screen size">
+            <Pick className="st-in" value={scope.bp ?? ""} onChange={(e) => patch({ bp: (e.target.value || undefined) as Scope["bp"] })} aria-label="Screen size">
               <option value="">Any screen</option>
               {BREAKPOINTS.map((b) => (
                 <option key={b} value={b}>
                   {b} and wider
                 </option>
               ))}
-            </select>
+            </Pick>
           </label>
           <label>
             <span className="st-label">Mode</span>
-            <select className="st-in" value={scope.mode ?? ""} onChange={(e) => patch({ mode: (e.target.value || undefined) as Scope["mode"] })} aria-label="Colour mode">
+            <Pick className="st-in" value={scope.mode ?? ""} onChange={(e) => patch({ mode: (e.target.value || undefined) as Scope["mode"] })} aria-label="Colour mode">
               <option value="">Light & dark</option>
               <option value="light">Light only</option>
               <option value="dark">Dark only</option>
-            </select>
+            </Pick>
           </label>
           {def.sizes.length ? (
             <label>
               <span className="st-label">Size</span>
-              <select className="st-in" value={scope.size ?? ""} onChange={(e) => patch({ size: e.target.value || undefined })} aria-label="Size">
+              <Pick className="st-in" value={scope.size ?? ""} onChange={(e) => patch({ size: e.target.value || undefined })} aria-label="Size">
                 <option value="">All sizes</option>
                 {def.sizes.map((s) => (
                   <option key={s} value={s}>
                     {s}
                   </option>
                 ))}
-              </select>
+              </Pick>
             </label>
           ) : null}
         </div>

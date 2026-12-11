@@ -8,6 +8,7 @@ import { tokenVar } from "@/engine/registry/tokens";
 import type { Control, EasingValue, GradientValue, PropertyDef, ShadowValue, TokenGroup, Value } from "@/engine/types";
 import { easingSampler, gradientToCss, refs, shadowToCss } from "@/engine/values";
 import "./studio.css";
+import { Pick } from "./menu";
 
 /* ------------------------------------------------------------------ *
  * Inspector controls. One generic <PropertyControl> renders the right
@@ -42,14 +43,14 @@ function TokenSelect({ groups, value, onChange }: { groups?: TokenGroup[]; value
   if (!ids.length) return null;
   const cur = refId(value) ?? "";
   return (
-    <select className="st-token" aria-label="Token" value={ids.includes(cur) ? cur : ""} onChange={(e) => onChange(e.target.value ? `{${e.target.value}}` : undefined)} title="Link to a theme value">
+    <Pick className="st-token" aria-label="Token" value={ids.includes(cur) ? cur : ""} onChange={(e) => onChange(e.target.value ? `{${e.target.value}}` : undefined)} title="Link to a theme value">
       <option value="">Theme…</option>
       {ids.map((id) => (
         <option key={id} value={id}>
           {tokenName(id)}
         </option>
       ))}
-    </select>
+    </Pick>
   );
 }
 
@@ -169,7 +170,7 @@ function NumberControl({ c, value, onChange, label, def }: { c: { min?: number; 
 function SelectControl({ c, value, onChange, label }: { c: Extract<Control, { type: "select" }>; value: Value; onChange: OnChange; label: string }) {
   const s = toStr(value);
   return (
-    <select className="st-in" aria-label={label} value={s} onChange={(e) => onChange(e.target.value || undefined)}>
+    <Pick className="st-in" aria-label={label} value={s} onChange={(e) => onChange(e.target.value || undefined)}>
       <option value="">Inherited</option>
       {c.options.map((o) => (
         <option key={o.value} value={o.value}>
@@ -177,7 +178,7 @@ function SelectControl({ c, value, onChange, label }: { c: Extract<Control, { ty
         </option>
       ))}
       {s && !c.options.some((o) => o.value === s) ? <option value={s}>{s}</option> : null}
-    </select>
+    </Pick>
   );
 }
 
@@ -186,14 +187,14 @@ function FontControl({ value, onChange, label }: { value: Value; onChange: OnCha
   const known = FONT_OPTIONS.find((f) => f.value === s);
   return (
     <div className="st-row-ctl">
-      <select className="st-in" aria-label={label} value={known ? s : ""} onChange={(e) => onChange(e.target.value || undefined)} style={{ fontFamily: s ? refs(s) : undefined }}>
+      <Pick className="st-in" aria-label={label} value={known ? s : ""} onChange={(e) => onChange(e.target.value || undefined)} style={{ fontFamily: s ? refs(s) : undefined }}>
         <option value="">{s && !known ? "Custom stack" : "— inherit —"}</option>
         {FONT_OPTIONS.map((f) => (
           <option key={f.label} value={f.value}>
             {f.label}
           </option>
         ))}
-      </select>
+      </Pick>
       <TokenSelect groups={["font", "type"]} value={value} onChange={onChange} />
     </div>
   );
@@ -269,11 +270,11 @@ function GradientControl({ value, onChange, label }: { value: Value; onChange: O
     <div className="st-stack">
       <span className="st-preview-bar" style={{ backgroundImage: gradientToCss(g) }} />
       <div className="st-row-ctl">
-        <select className="st-in" aria-label="Gradient type" value={g.type} onChange={(e) => set({ type: e.target.value as GradientValue["type"], blobs: e.target.value === "mesh" ? (g.blobs ?? g.stops.map((s, i) => ({ color: s.color, x: 20 + i * 50, y: 30 + i * 30, size: 55 }))) : g.blobs })}>
+        <Pick className="st-in" aria-label="Gradient type" value={g.type} onChange={(e) => set({ type: e.target.value as GradientValue["type"], blobs: e.target.value === "mesh" ? (g.blobs ?? g.stops.map((s, i) => ({ color: s.color, x: 20 + i * 50, y: 30 + i * 30, size: 55 }))) : g.blobs })}>
           {["linear", "radial", "conic", "mesh"].map((t) => (
             <option key={t}>{t}</option>
           ))}
-        </select>
+        </Pick>
         {g.type !== "mesh" && g.type !== "radial" ? <input type="range" className="st-range" aria-label="Angle" min={0} max={360} value={g.angle ?? 180} onChange={(e) => set({ angle: Number(e.target.value) })} /> : null}
         <button type="button" className="st-mini" onClick={() => onChange(undefined)}>
           clear
@@ -396,7 +397,7 @@ function EasingControl({ value, onChange, label }: { value: Value; onChange: OnC
   return (
     <div className="st-stack">
       <div className="st-row-ctl">
-        <select
+        <Pick
           className="st-in"
           aria-label={`${label} type`}
           value={mode}
@@ -414,30 +415,30 @@ function EasingControl({ value, onChange, label }: { value: Value; onChange: OnC
           <option value="preset">CSS keyword</option>
           <option value="bezier">Cubic bézier</option>
           <option value="spring">Spring</option>
-        </select>
+        </Pick>
         <button type="button" className="st-mini" onClick={() => setPlay((n) => n + 1)}>
           ▶ replay
         </button>
       </div>
       {isRef ? <TokenSelect groups={["easing"]} value={value} onChange={onChange} /> : null}
       {e?.type === "preset" ? (
-        <select className="st-in" aria-label="Keyword" value={e.name} onChange={(ev) => onChange({ ...e, name: ev.target.value })}>
+        <Pick className="st-in" aria-label="Keyword" value={e.name} onChange={(ev) => onChange({ ...e, name: ev.target.value })}>
           {["linear", "ease", "ease-in", "ease-out", "ease-in-out", "step-end"].map((k) => (
             <option key={k}>{k}</option>
           ))}
-        </select>
+        </Pick>
       ) : null}
       <div className="st-row-ctl" style={{ alignItems: "flex-start" }}>
         {e?.type === "bezier" ? <BezierPad p={e.p} onChange={(p) => onChange({ ...e, p })} /> : <EasingCurve easing={e} playing={play} />}
         <div className="st-stack" style={{ flex: 1 }}>
           {e?.type === "bezier" ? (
             <>
-              <select className="st-in" aria-label="Bezier preset" value="" onChange={(ev) => ev.target.value && onChange({ ...e, p: PRESET_BEZIERS[ev.target.value] })}>
+              <Pick className="st-in" aria-label="Bezier preset" value="" onChange={(ev) => ev.target.value && onChange({ ...e, p: PRESET_BEZIERS[ev.target.value] })}>
                 <option value="">Presets…</option>
                 {Object.keys(PRESET_BEZIERS).map((k) => (
                   <option key={k}>{k}</option>
                 ))}
-              </select>
+              </Pick>
               <TextIn label="cubic-bezier" value={e.p.join(", ")} onChange={(v) => {
                 const n = v.split(",").map(Number);
                 if (n.length === 4 && n.every(Number.isFinite)) onChange({ ...e, p: n as [number, number, number, number] });

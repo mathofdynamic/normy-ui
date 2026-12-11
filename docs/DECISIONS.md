@@ -211,3 +211,26 @@ interface was tiny, and nothing could be resized. These decisions answer that re
 52. **Marquee period is measured, not halved.** `scrollWidth / 2` ignored the gap after the last
     item, so each lap jumped by half a gap. The period is now where the second copy starts, and the
     marquee adds copies when the region is wider than two.
+53. **The Studio is a workspace of libraries.** `/studio` lists every library on disk (grid or list,
+    sorted by last edited, last opened or name, with search, rename, duplicate, download, delete and
+    import), like Figma's file browser. The editor moved to `/studio/<id>`. The old single
+    localStorage draft is migrated into a library on disk on first visit.
+54. **New libraries start at about 20 %, not 0 %.** `/studio/new` is a five-step setup (name and purpose,
+    look, colour, type and shape, depth and motion) over the starters and theme-model choices, with a
+    live preview. Every step has a sensible default, so *Skip the rest* is always safe. The purpose
+    picks the first preview page and seeds the guide.
+55. **Figma-style editor: navigator left, properties right.** We read the request "the side menu
+    belongs on the right" as Figma's layout: the panel you edit with (Style, Edit, Motion, Guide)
+    is on the right, and the place you navigate (Pages, Components, Motion) is on the left, like
+    Figma's layers. The icon rail is gone. Versions, history, export, view and motion-preview options
+    moved into one main menu and dialogs, so the top bar holds only name, save state, device,
+    undo/redo, compare, theme, open and Export.
+56. **Our own menus everywhere.** Every native `<select>` became `Pick` (Radix DropdownMenu with a
+    radio group, same `value`/`onChange`/`<option>` API), and context menus use `Menu`. They follow the
+    Studio theme in light and dark; native lists are drawn by the OS and did not.
+57. **Autosave without clutter.** Edits are written to `system.json` 700 ms after they stop, with no
+    version snapshot. Versions are made on purpose (Ctrl S, with an optional note). If the disk is
+    unreachable the draft is kept in localStorage and the badge says *Offline*; a newer draft wins on
+    the next open.
+58. **Restyle keeps identity.** Applying a starter inside a library swaps tokens, rules and components
+    but keeps the library's name, id and guide, and records `basedOn`. Ctrl Z undoes it.

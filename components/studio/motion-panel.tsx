@@ -12,6 +12,7 @@ import { findRule, setProp } from "@/engine/system";
 import type { DesignSystem, Scope, Value } from "@/engine/types";
 import { PropertyControl } from "./controls";
 import { useStudio } from "./store";
+import { Pick } from "./menu";
 
 /* ------------------------------------------------------------------ *
  * Motion panel — one place for every kind of movement:
@@ -735,13 +736,13 @@ function LoopsTab() {
       </Sec>
 
       <Sec title="Make anything breathe" hint="A gentle ambient loop on any kind of element.">
-        <select className="st-in" aria-label="Element" value={amb} onChange={(e) => setAmb(e.target.value)}>
+        <Pick className="st-in" aria-label="Element" value={amb} onChange={(e) => setAmb(e.target.value)}>
           {AMBIENT_TARGETS.map((x) => (
             <option key={x} value={x}>
               {getComponent(x)?.label ?? x}
             </option>
           ))}
-        </select>
+        </Pick>
         <div className="st-tiles" role="radiogroup" aria-label="Ambient loop" style={{ ["--cols" as string]: 3 }}>
           {AMBIENT.map((a) => (
             <button

@@ -2,8 +2,9 @@ import { exists, listSystems, saveSystem } from "@/lib/storage";
 import { parseSystem } from "@/engine/system";
 
 /** GET: list saved systems. POST: create (fails if the id exists unless ?overwrite=1). */
-export async function GET() {
-  return Response.json({ systems: await listSystems() });
+export async function GET(request: Request) {
+  const full = new URL(request.url).searchParams.get("full") === "1";
+  return Response.json({ systems: await listSystems({ full }) });
 }
 
 export async function POST(request: Request) {

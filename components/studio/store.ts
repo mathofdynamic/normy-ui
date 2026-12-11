@@ -15,7 +15,11 @@ export const DEVICES: Record<Device, { label: string; width: number | null }> = 
   fit: { label: "Fit", width: null },
 };
 
-export type Panel = "style" | "edit" | "motion" | "pages" | "components" | "guide" | "library" | "export" | "history";
+/** Tabs of the right-hand properties panel. */
+export type Panel = "style" | "edit" | "motion" | "guide";
+/** Occasional tasks, opened as dialogs over the editor. */
+export type StudioDialog = "export" | "versions" | "history" | null;
+export type SaveState = "saved" | "saving" | "error" | "offline";
 
 export interface HistoryEntry {
   system: DesignSystem;
@@ -49,6 +53,11 @@ export interface StudioState {
   lastComponentPage: string;
   lastMotionPage: string;
   panelOpen: boolean;
+  /** Left navigator (pages / components / motion list). */
+  navOpen: boolean;
+  dialog: StudioDialog;
+  /** Autosave status of the open library. */
+  saveState: SaveState;
   /** Full cascade inspector instead of the simple editor. */
   advanced: boolean;
   clipboard: { props: Props; from: string } | null;
@@ -98,6 +107,9 @@ export const useStudio = create<StudioState>((set, get) => ({
   lastComponentPage: "/preview/components",
   lastMotionPage: "/preview/motion-studio/entrance",
   panelOpen: true,
+  navOpen: true,
+  dialog: null,
+  saveState: "saved",
   advanced: false,
   clipboard: null,
   instances: [],

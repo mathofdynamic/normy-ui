@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { Studio } from "@/components/studio/studio";
+import { Workspace } from "@/components/studio/workspace";
 
-export const metadata: Metadata = { title: "Studio — Normy" };
+export const metadata: Metadata = { title: "Libraries — Normy Studio" };
 
-export default function StudioPage() {
-  return <Studio />;
+export default function StudioHome() {
+  return <Workspace />;
 }

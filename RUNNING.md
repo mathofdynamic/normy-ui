@@ -41,7 +41,7 @@ pnpm dev --port 3001
 
 Wait until it prints `Ready`, then open:
 
-- **http://localhost:3001/studio**: the Studio, where you design everything
+- **http://localhost:3001/studio**: your libraries. **New library** starts the setup; click a library to edit it
 - http://localhost:3001: the home page
 
 The first page takes a few seconds to compile. After that, changes are instant.
@@ -51,10 +51,24 @@ Press **Ctrl + C** in that terminal to stop the server.
 
 | Where | How to get there |
 |---|---|
-| Pages, Components, Motion | The switch in the top bar, or the left rail |
-| Motion tabs (Entrance, Open & close, Interactive, Loops) | Motion view, then the tabs at the top of the panel |
+| All libraries | **/studio**, or **Main menu → Back to libraries** |
+| Pages, Components, Motion | The navigator on the left |
+| Style, Edit, Motion, Guide | The properties panel on the right |
+| Versions, History, Export, View options | The main menu (Normy logo, top left) |
+| Motion tabs (Entrance, Open & close, Interactive, Loops) | Navigator → Motion |
 | Light / dark | The sun/moon button in the top bar (it switches the Studio and the page together) |
 | Commands | **Ctrl + K** |
+
+### On Linux with the project on an NTFS drive
+
+Two workarounds were needed on the laptop (`/mnt/drive/...`, an `ntfs3` mount):
+
+```bash
+npx pnpm@11.18.0 install --config.node-linker=hoisted   # Turbopack can't follow pnpm's symlinks on NTFS
+npx next dev --webpack --port 3001                      # Turbopack is flaky on the slow disk
+```
+
+The first page compiles slowly there (one to two minutes); after that it is quick.
 
 ## 4. Production build (optional)
 

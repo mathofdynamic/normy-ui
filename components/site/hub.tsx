@@ -1,5 +1,6 @@
 "use client";
 
+import NextLink from "next/link";
 import { useEffect, useState } from "react";
 import { Badge, Button, Card, CardBody, CardFooter, CardHeader, Container, Feature, Footer, Grid, Heading, Link, Navbar, Row, Section, Stack, Text, Toaster, useToast } from "@/components/normy";
 import { Icon } from "@/components/normy/icon";
@@ -115,10 +116,10 @@ export function Hub() {
                 ))}
               </Row>
             </Stack>
-            <a href="/studio" aria-label="Open the Studio" style={{ display: "block", width: "100%", borderRadius: "var(--n-radius-xl)", overflow: "hidden", border: "var(--n-border-thin) solid var(--n-color-border)", boxShadow: "var(--n-shadow-5)", background: "var(--n-color-surface-raised)" }}>
+            <NextLink href="/studio" aria-label="Open the Studio" style={{ display: "block", width: "100%", borderRadius: "var(--n-radius-xl)", overflow: "hidden", border: "var(--n-border-thin) solid var(--n-color-border)", boxShadow: "var(--n-shadow-5)", background: "var(--n-color-surface-raised)" }}>
               {/* eslint-disable-next-line @next/next/no-img-element -- static product shot */}
-              <img src="/studio-hero.png" alt="The Normy Studio: style controls on the left, a live product page on the right" width={1440} height={900} style={{ display: "block", width: "100%", height: "auto" }} />
-            </a>
+              <img src="/studio-hero.png" alt="The Normy Studio: pages on the left, a live product page in the middle, style controls on the right" width={1440} height={900} style={{ display: "block", width: "100%", height: "auto" }} />
+            </NextLink>
           </Stack>
         </Container>
       </Section>

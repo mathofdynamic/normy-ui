@@ -1,6 +1,7 @@
 // Studio: Guide panel + Agent Kit download. URL=http://localhost:3001 node scripts/kit-ui-check.mjs
 import { mkdirSync, readFileSync } from "node:fs";
 import { launch } from "./launch-browser.mjs";
+import { deleteLibrary, openLibrary } from "./open-library.mjs";
 const BASE = process.env.URL ?? "http://localhost:3001";
 mkdirSync("screenshots/kit", { recursive: true });
 const b = await launch();
@@ -11,10 +12,10 @@ const errors = [];
 p.on("pageerror", (e) => errors.push(String(e)));
 let ok = true;
 const check = (name, cond) => { console.log(`${cond ? "PASS" : "FAIL"}  ${name}`); ok &&= !!cond; };
-await p.goto(BASE + "/studio", { waitUntil: "load" });
-await p.getByRole("button", { name: /^Guide/ }).first().click();
+await openLibrary(p, BASE, { id: "kit-check", settle: 1000 });
+await p.getByRole("tab", { name: "Guide" }).click();
 await p.waitForTimeout(400);
-check("guide panel opens", await p.getByRole("heading", { name: "Guide" }).isVisible());
+check("guide panel opens", await p.getByLabel("How should it feel?").isVisible());
 await p.getByLabel("How should it feel?").fill("Calm and premium, one confident blue.");
 await p.getByRole("radio", { name: "Never do" }).click();
 await p.getByLabel("New rule").fill("Use more than one accent colour on a screen");
@@ -43,5 +44,6 @@ await p.waitForTimeout(300);
 await p.screenshot({ path: "screenshots/kit/export-390.png" });
 check("no page errors", errors.length === 0);
 if (errors.length) console.log(errors);
+await deleteLibrary(BASE, "kit-check");
 await b.close();
 process.exitCode = ok ? 0 : 1;

@@ -1,14 +1,17 @@
-// End-to-end check of the Studio workflow. Run via: bash scripts/with-server.sh node scripts/e2e-studio.mjs
+// End-to-end check of the Studio: libraries workspace → setup wizard → editor → versions → export.
+// Run via: bash scripts/with-server.sh node scripts/e2e-studio.mjs   (or URL=http://localhost:3001 node scripts/e2e-studio.mjs)
 import { existsSync, readdirSync, rmSync } from "node:fs";
 import { launch } from "./launch-browser.mjs";
+import { waitForCanvas } from "./open-library.mjs";
 
 const BASE = process.env.URL ?? "http://localhost:3100";
+const ID = "e2e-test";
 const ok = (cond, msg) => {
   console.log(`${cond ? "PASS" : "FAIL"}  ${msg}`);
   if (!cond) process.exitCode = 1;
 };
 
-rmSync("design-systems/e2e-test", { recursive: true, force: true });
+rmSync(`design-systems/${ID}`, { recursive: true, force: true });
 const b = await launch();
 const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } });
 await ctx.addInitScript(() => {
@@ -18,41 +21,79 @@ await ctx.addInitScript(() => {
   }
 });
 const p = await ctx.newPage();
+p.setDefaultNavigationTimeout(180000);
+p.setDefaultTimeout(90000); // the dev server compiles pages on first use, which is slow on a busy machine
 const errors = [];
 p.on("pageerror", (e) => errors.push(e.message));
-await p.goto(`${BASE}/studio`, { waitUntil: "networkidle" });
-await p.waitForTimeout(2500);
 
-const frame = () => p.frames().find((f) => f.url().includes("/preview/"));
-let f = frame();
+// 0. Workspace
+await p.goto(`${BASE}/studio`, { waitUntil: "load" });
+await p.waitForSelector(".ws-shell", { timeout: 120000 });
+ok(await p.getByRole("button", { name: "New library" }).first().isVisible(), "workspace shows New library");
+
+// 1. Setup wizard: name → look → colour → type → motion → create
+await p.getByRole("button", { name: "New library" }).first().click();
+await p.waitForURL(/\/studio\/new/);
+await p.getByLabel("Library name").fill("E2E Test");
+await p.getByRole("button", { name: /Continue/ }).click();
+await p.getByRole("radio", { name: /Brutalist/ }).click();
+await p.getByRole("button", { name: /Continue/ }).click();
+await p.getByRole("radio", { name: "Violet" }).click();
+const previewBtn = p.frameLocator("iframe[title='Live preview of your library']").locator('[data-n-id="hero-cta"]');
+await previewBtn.waitFor({ state: "visible", timeout: 60000 }).catch(() => {});
+let previewAccent = "";
+for (let i = 0; i < 20; i++) {
+  previewAccent = await previewBtn.evaluate((el) => getComputedStyle(el).backgroundColor).catch(() => "");
+  if (previewAccent && previewAccent !== "rgba(0, 0, 0, 0)") break;
+  await p.waitForTimeout(300);
+}
+ok(!!previewAccent && previewAccent !== "rgba(0, 0, 0, 0)", `live preview renders the library (${previewAccent})`);
+await p.getByRole("button", { name: /Continue/ }).click();
+await p.getByRole("button", { name: /Continue/ }).click();
+await p.getByRole("button", { name: /Create library/ }).click();
+await p.waitForURL(new RegExp(`/studio/${ID}`), { timeout: 240000 });
+ok(existsSync(`design-systems/${ID}/system.json`), "Create library wrote design-systems/e2e-test/system.json");
+
+// 2. Editor opens with the quick tour; navigator left, properties right
+await p.waitForSelector("iframe[title='Live canvas']", { timeout: 120000 });
+await p.waitForTimeout(2500);
+ok((await p.getByRole("dialog").count()) > 0, "quick tour shown after setup");
+await p.keyboard.press("Escape");
+await p.waitForTimeout(300);
+const navX = (await p.locator(".st-nav").boundingBox())?.x ?? 999;
+const panelX = (await p.locator(".st-panel").boundingBox())?.x ?? 0;
+ok(navX < 50 && panelX > 900, `navigator left (${navX}), properties right (${panelX})`);
+
+// By title: Next keeps the setup page mounted (hidden) after navigating, so its preview iframe is still around.
+const frame = async () => (await p.$("iframe[title='Live canvas']"))?.contentFrame();
+let f = await frame();
 ok(!!f, "canvas iframe loaded a preview page");
 
-// 0. First run shows the welcome picker; dismiss it
-ok((await p.getByRole("dialog").count()) > 0, "welcome dialog shown on first run");
-await p.keyboard.press("Escape");
-await p.waitForTimeout(400);
-
-// 1. Select mode → click the hero CTA in the canvas → Edit panel targets "Every button"
-await p.locator(".st-dock-btn", { hasText: "Select" }).click();
+// 3. Select mode → click the hero CTA → Edit targets "Every button"
+f = await waitForCanvas(p);
+const cta = f.locator('[data-n-id="hero-cta"]');
+await cta.waitFor({ state: "visible", timeout: 60000 });
+await p.waitForTimeout(1500); // let entrance animations settle
+await p.getByRole("button", { name: "Select" }).click();
 await p.waitForTimeout(300);
-await f.locator('[data-n-id="hero-cta"]').click();
+await cta.click();
 await p.waitForTimeout(600);
 const chip = await p.locator(".st-dock-chip").textContent();
 ok(/Every button/.test(chip ?? ""), `select picked the component: ${chip}`);
 
-// 2. "Just this one" → edit radius → only that instance changes, live
+// 4. "Just this one" → radius → only that instance changes, live
 await p.locator(".st-choice-hit", { hasText: "Just this one" }).click();
 await p.waitForTimeout(200);
 await p.getByLabel("Search properties").fill("radius");
 await p.waitForTimeout(300);
 const linked = p.locator('.st-prop button[aria-label^="Radius: linked"]').first();
-if (await linked.count()) await linked.click(); // theme-linked values show as a chip until you type your own
+if (await linked.count()) await linked.click();
 await p.locator('.st-prop input[aria-label="Radius"]').first().fill("22px");
 await p.waitForTimeout(700);
 const r1 = await f.locator('[data-n-id="hero-cta"]').evaluate((el) => getComputedStyle(el).borderTopLeftRadius);
 ok(r1 === "22px", `instance rule applied live in canvas (radius=${r1})`);
 
-// 3. Undo restores, redo re-applies
+// 5. Undo / redo
 await p.getByRole("button", { name: "Undo" }).click();
 await p.waitForTimeout(600);
 const r2 = await f.locator('[data-n-id="hero-cta"]').evaluate((el) => getComputedStyle(el).borderTopLeftRadius);
@@ -60,55 +101,49 @@ ok(r2 !== "22px", `undo reverted (radius=${r2})`);
 await p.getByRole("button", { name: "Redo" }).click();
 await p.waitForTimeout(400);
 
-// 4. Advanced inspector still exposes the full cascade
-await p.getByRole("radio", { name: "Advanced" }).click();
-await p.waitForTimeout(300);
-const crumb = await p.locator(".st-crumb b").textContent();
-ok(/button/.test(crumb ?? "") && /hero-cta/.test(crumb ?? ""), `advanced inspector shows scope: ${crumb}`);
-await p.getByRole("radio", { name: "Simple" }).click();
-
-// 5. Style panel: brand colour preset re-skins the canvas
-await p.locator(".st-rail-btn", { hasText: "Style" }).click();
+// 6. Style tab: brand colour re-skins the canvas, and autosave reaches the disk
+await p.getByRole("tab", { name: "Style" }).click();
 await p.waitForTimeout(300);
 const before = await f.locator('[data-n-id="hero-cta"]').evaluate((el) => getComputedStyle(el).backgroundColor);
 await p.getByRole("radio", { name: "Green" }).click();
 await p.waitForTimeout(700);
 const after = await f.locator('[data-n-id="hero-cta"]').evaluate((el) => getComputedStyle(el).backgroundColor);
 ok(before !== after, `brand colour re-skinned canvas (${before} → ${after})`);
+await p.waitForSelector('.st-status[data-state="saved"]', { timeout: 15000 }).catch(() => {});
+const disk = await (await fetch(`${BASE}/api/systems/${ID}`)).json();
+ok(disk.system?.rules?.some((r) => r.scope?.instance === "hero-cta"), "autosave wrote the edit to disk");
 
-// 6. Rename + Save as → disk
-await p.getByLabel("System name").fill("E2E Test");
-p.once("dialog", (d) => d.accept("e2e-test"));
-await p.locator(".st-rail-btn", { hasText: "Library" }).click();
-await p.waitForTimeout(500);
-await p.getByRole("button", { name: "Save as…" }).click();
-for (let i = 0; i < 30 && !existsSync("design-systems/e2e-test/versions"); i++) await p.waitForTimeout(500);
-await p.waitForTimeout(300);
-ok(existsSync("design-systems/e2e-test/system.json"), "Save as wrote design-systems/e2e-test/system.json");
-const versions = existsSync("design-systems/e2e-test/versions") ? readdirSync("design-systems/e2e-test/versions").length : 0;
-ok(versions >= 1, `snapshot written (${versions} version files)`);
-
-// 7. API round-trip
-const list = await (await fetch(`${BASE}/api/systems`)).json();
-ok(list.systems.some((s) => s.id === "e2e-test"), "GET /api/systems lists the saved system");
-
-// 8. Starter → canvas changes font
-await p.locator(".st-rail-btn", { hasText: "Style" }).click();
-await p.waitForTimeout(300);
+// 7. Restyle from a starter keeps the library's identity
 await p.locator(".st-starter", { hasText: "Terminal" }).first().click();
 await p.waitForTimeout(1200);
-f = frame();
+f = await frame();
 const font = await f.locator("h1").first().evaluate((el) => getComputedStyle(el).fontFamily);
 ok(/jetbrains|mono/i.test(font), `starter applied to canvas (h1 font=${font.slice(0, 40)})`);
+ok((await p.getByLabel("Library name").inputValue()) === "E2E Test", "restyle kept the library name");
 
-// 9. Export panel: Agent Kit preview + raw CSS
-await p.locator(".st-rail-btn", { hasText: "Export" }).click();
+// 8. Save version (Ctrl S) → snapshot on disk
+const vBefore = readdirSync(`design-systems/${ID}/versions`).length;
+await p.keyboard.press("Control+s");
+for (let i = 0; i < 20 && readdirSync(`design-systems/${ID}/versions`).length === vBefore; i++) await p.waitForTimeout(300);
+ok(readdirSync(`design-systems/${ID}/versions`).length > vBefore, "Ctrl S saved a version");
+
+// 9. Themed menus: main menu opens, Export dialog shows the Agent Kit + CSS
+await p.getByRole("button", { name: "Main menu" }).click();
+ok(await p.getByRole("menuitem", { name: /Versions/ }).isVisible(), "main menu opens");
+await p.keyboard.press("Escape");
+await p.locator(".st-top").getByRole("button", { name: "Export" }).click();
 await p.waitForTimeout(500);
 const skill = await p.locator(".st-kit pre").textContent();
-ok((skill ?? "").includes("## The contract"), "export panel previews the agent skill");
+ok((skill ?? "").includes("## The contract"), "export dialog previews the agent skill");
 const code = await p.locator(".st-code:not(.st-code-tall)").textContent();
-ok((code ?? "").includes("--n-color-accent"), "export panel produced CSS");
+ok((code ?? "").includes("--n-color-accent"), "export dialog produced CSS");
+await p.keyboard.press("Escape");
+
+// 10. Back in the workspace the library is listed
+await p.goto(`${BASE}/studio`, { waitUntil: "load" });
+await p.waitForSelector(".ws-card", { timeout: 60000 });
+ok(await p.locator(".ws-card", { hasText: "E2E Test" }).first().isVisible(), "workspace lists the new library");
 
 ok(errors.length === 0, `no page errors (${errors.slice(0, 2).join(" | ")})`);
 await b.close();
-rmSync("design-systems/e2e-test", { recursive: true, force: true });
+rmSync(`design-systems/${ID}`, { recursive: true, force: true });

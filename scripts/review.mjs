@@ -2,6 +2,7 @@
 // Usage: URL=http://localhost:3001 node scripts/review.mjs
 import { mkdirSync } from "node:fs";
 import { launch } from "./launch-browser.mjs";
+import { openLibrary } from "./open-library.mjs";
 
 const BASE = process.env.URL ?? "http://localhost:3100";
 const OUT = "screenshots/review";
@@ -21,7 +22,7 @@ async function session(name, { width = 1440, height = 900, scheme = "light", ui 
   const p = await ctx.newPage();
   p.on("pageerror", (e) => notes.push(`[${name}] pageerror: ${e.message}`));
   p.on("console", (m) => m.type() === "error" && notes.push(`[${name}] console: ${m.text().slice(0, 160)}`));
-  await p.goto(`${BASE}/studio`, { waitUntil: "networkidle", timeout: 120000 });
+  await openLibrary(p, BASE, { id: "showcase", name: "Showcase" });
   await p.waitForTimeout(2500);
   const shot = async (n) => {
     await p.waitForTimeout(700);
@@ -47,7 +48,7 @@ async function session(name, { width = 1440, height = 900, scheme = "light", ui 
 // B. Edit a bigger component (card) + all properties + a colour edit
 {
   const { p, shot, frame, ctx } = await session("b");
-  await p.locator(".st-rail-btn", { hasText: "Edit" }).click();
+  await p.getByRole("tab", { name: "Edit" }).click();
   await shot("browse");
   await p.locator(".st-dock-btn", { hasText: "Select" }).click();
   const f = frame();
@@ -67,8 +68,8 @@ async function session(name, { width = 1440, height = 900, scheme = "light", ui 
 {
   const { p, shot, ctx } = await session("c", { ui: { size: "large", width: 560 } });
   await shot("large-style");
-  await p.locator(".st-rail-btn", { hasText: "Edit" }).click();
-  await p.locator(".st-item", { hasText: "Button" }).first().click();
+  await p.getByRole("tab", { name: "Edit" }).click();
+  await p.locator(".st-panel .st-item", { hasText: "Button" }).first().click();
   await shot("large-edit");
   await ctx.close();
 }
@@ -78,9 +79,9 @@ async function session(name, { width = 1440, height = 900, scheme = "light", ui 
   const { p, shot, ctx } = await session("d", { width: 1280, height: 720, scheme: "dark", ui: { size: "compact", width: 340 } });
   await shot("compact-dark");
   await p.getByRole("button", { name: "Toggle light / dark" }).click();
-  await p.locator(".st-rail-btn", { hasText: "Pages" }).click();
+  await p.locator(".st-nav [role=tab]", { hasText: "Pages" }).click();
   await shot("compact-pages-darkpreview");
-  await p.locator(".st-rail-btn", { hasText: "Hide" }).click();
+  await p.getByRole("button", { name: "Hide properties panel" }).click();
   await shot("panel-hidden");
   await ctx.close();
 }
@@ -90,17 +91,19 @@ async function session(name, { width = 1440, height = 900, scheme = "light", ui 
   const { p, shot, ctx } = await session("e");
   await p.getByRole("radio", { name: "Black" }).click();
   await p.getByRole("radio", { name: "Sharp" }).click();
-  await p.getByRole("radio", { name: "Phone" }).click();
+  await p.getByRole("button", { name: "Device" }).click();
+  await p.getByRole("menuitemradio", { name: /Phone/ }).click();
   await shot("phone");
-  await p.getByRole("radio", { name: "Desktop" }).click();
+  await p.getByRole("button", { name: "Device" }).click();
+  await p.getByRole("menuitemradio", { name: /Desktop/ }).click();
   await shot("desktop");
   await p.getByRole("button", { name: "Compare" }).click();
   await shot("compare");
   await p.getByRole("button", { name: "Compare" }).click();
-  await p.locator(".st-rail-btn", { hasText: "History" }).click();
-  await shot("history");
-  await p.getByRole("button", { name: "More options" }).click();
+  await p.getByRole("button", { name: "Main menu" }).click();
   await shot("menu");
+  await p.getByRole("menuitem", { name: /History/ }).click();
+  await shot("history");
   await ctx.close();
 }
 

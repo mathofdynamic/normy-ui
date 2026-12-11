@@ -6,22 +6,14 @@ import { diffSystems, type DiffEntry } from "@/engine/diff";
 import { agentsBlock, kitInfo, reviewLogMd, skillMd } from "@/engine/kit/docs";
 import { guideOf, enabledPacks } from "@/engine/guide";
 import { EXPORT_FORMATS, exportSystem, type ExportFormat } from "@/engine/export";
-import { cloneSystem, parseSystem } from "@/engine/system";
+import { parseSystem } from "@/engine/system";
 import { STARTERS } from "@/engine/systems";
 import type { DesignSystem } from "@/engine/types";
-import { newSystemFrom, useStudio } from "./store";
+import { downloadJson, saveVersion } from "./libraries";
+import { Pick } from "./menu";
+import { useStudio } from "./store";
 
 /* ---------------- API helpers ---------------- */
-
-interface Summary {
-  id: string;
-  name: string;
-  description?: string;
-  updatedAt: string;
-  versions: number;
-  rules: number;
-  tokens: number;
-}
 
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
   const r = await fetch(url, { ...init, headers: { "content-type": "application/json", ...(init?.headers ?? {}) } });
@@ -30,11 +22,10 @@ async function api<T>(url: string, init?: RequestInit): Promise<T> {
   return j as T;
 }
 
+/** Save a version of the open library (it is autosaved on disk all the time; a version is a snapshot you can return to). */
 export async function saveCurrent(note?: string): Promise<string> {
   const { system, markSaved } = useStudio.getState();
-  const exists = await fetch(`/api/systems/${system.meta.id}`).then((r) => r.ok);
-  if (exists) await api(`/api/systems/${system.meta.id}`, { method: "PUT", body: JSON.stringify({ system, note }) });
-  else await api(`/api/systems`, { method: "POST", body: JSON.stringify({ system, note: note ?? "first save" }) });
+  await saveVersion(system, note ?? "saved");
   markSaved(system, system.meta.id);
   return system.meta.id;
 }
@@ -69,15 +60,12 @@ export function DiffList({ entries }: { entries: DiffEntry[] }) {
   );
 }
 
-/* ---------------- Systems panel ---------------- */
+/* ---------------- Versions ---------------- */
 
-export function SystemsPanel() {
+export function VersionsPanel() {
   const system = useStudio((s) => s.system);
   const baseline = useStudio((s) => s.baseline);
-  const savedId = useStudio((s) => s.savedId);
-  const load = useStudio((s) => s.load);
   const toast = useToast();
-  const [list, setList] = useState<Summary[]>([]);
   const [versions, setVersions] = useState<Array<{ version: string; note: string }>>([]);
   const [diffA, setDiffA] = useState("baseline");
   const [diff, setDiff] = useState<DiffEntry[] | null>(null);
@@ -85,15 +73,9 @@ export function SystemsPanel() {
   const file = useRef<HTMLInputElement>(null);
 
   const refresh = useCallback(async () => {
-    try {
-      const j = await api<{ systems: Summary[] }>("/api/systems");
-      setList(j.systems);
-      const v = await api<{ versions: Array<{ version: string; note: string }> }>(`/api/systems/${system.meta.id}/versions`).catch(() => ({ versions: [] }));
-      setVersions(v.versions);
-    } catch (e) {
-      toast({ title: "Could not reach the systems API", description: (e as Error).message, variant: "danger" });
-    }
-  }, [system.meta.id, toast]);
+    const v = await api<{ versions: Array<{ version: string; note: string }> }>(`/api/systems/${system.meta.id}/versions`).catch(() => ({ versions: [] }));
+    setVersions(v.versions);
+  }, [system.meta.id]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch on mount
@@ -101,43 +83,21 @@ export function SystemsPanel() {
   }, [refresh]);
 
   const dirty = JSON.stringify(system) !== JSON.stringify(baseline);
+  const when = (v: string) => {
+    const iso = v.replace(/^(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z$/, "$1T$2:$3:$4.$5Z");
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime()) ? v : d.toLocaleString();
+  };
 
   const doSave = async () => {
     try {
       await saveCurrent(note || undefined);
       setNote("");
-      toast({ title: `Saved “${system.meta.name}”`, description: "Snapshot written to design-systems/.", variant: "success" });
+      toast({ title: "Version saved", variant: "success" });
       void refresh();
     } catch (e) {
       toast({ title: "Save failed", description: (e as Error).message, variant: "danger" });
     }
-  };
-  const doSaveAs = async () => {
-    const name = window.prompt("Name for the new system", `${system.meta.name} copy`);
-    if (!name) return;
-    const next = newSystemFrom(system, name);
-    load(next, null);
-    setTimeout(async () => {
-      await saveCurrent("created via Save as");
-      void refresh();
-      toast({ title: `Created “${name}”`, variant: "success" });
-    }, 0);
-  };
-  const open = async (id: string) => {
-    const j = await api<{ system: DesignSystem }>(`/api/systems/${id}`);
-    load(j.system, id);
-    toast({ title: `Loaded “${j.system.meta.name}”`, variant: "info" });
-  };
-  const duplicate = async (id: string) => {
-    const j = await api<{ system: DesignSystem }>(`/api/systems/${id}`);
-    const copy = cloneSystem(j.system, { id: `${id}-copy-${Date.now().toString(36).slice(-4)}`, name: `${j.system.meta.name} (copy)` });
-    await api("/api/systems", { method: "POST", body: JSON.stringify({ system: copy, note: `duplicated from ${id}` }) });
-    void refresh();
-  };
-  const remove = async (id: string) => {
-    if (!window.confirm(`Delete “${id}” and all its versions from disk?`)) return;
-    await api(`/api/systems/${id}`, { method: "DELETE" });
-    void refresh();
   };
   const runDiff = async () => {
     let a: DesignSystem = baseline;
@@ -147,13 +107,14 @@ export function SystemsPanel() {
   };
   const restore = async (version: string) => {
     const j = await api<{ system: DesignSystem }>(`/api/systems/${system.meta.id}/versions/${version}`);
-    useStudio.getState().commit(j.system, `restore ${version}`);
+    useStudio.getState().commit({ ...j.system, meta: { ...system.meta, updatedAt: new Date().toISOString() } }, `restore ${version}`);
+    toast({ title: "Version restored", description: "Undo (Ctrl Z) brings back what you had.", variant: "info" });
   };
   const onImport = async (f: File) => {
     try {
       const s = parseSystem(JSON.parse(await f.text()));
-      load(s, null);
-      toast({ title: `Imported “${s.meta.name}”`, description: "Save it to write it to disk.", variant: "success" });
+      useStudio.getState().commit({ ...s, meta: { ...system.meta, updatedAt: new Date().toISOString() } }, `import ${f.name}`);
+      toast({ title: `Imported ${f.name} into this library`, description: "Undo (Ctrl Z) brings back what you had.", variant: "success" });
     } catch (e) {
       toast({ title: "Import failed", description: (e as Error).message, variant: "danger" });
     }
@@ -164,70 +125,28 @@ export function SystemsPanel() {
       <section className="st-card">
         <div className="st-card-head">
           <div>
-            <b>{system.meta.name}</b>
-            <small>
-              {savedId ? "Saved on disk" : "Not saved yet"}
-              {dirty ? " · unsaved changes" : ""} · id <code>{system.meta.id}</code>
-            </small>
+            <b>Save a version</b>
+            <small>Your work is saved automatically. A version is a named snapshot you can return to.{dirty ? " There are changes since the last version." : ""}</small>
           </div>
         </div>
-        <input className="st-in" placeholder="What changed? (optional note for this version)" aria-label="Snapshot note" value={note} onChange={(e) => setNote(e.target.value)} />
-        <div className="st-row-ctl st-wrap">
+        <div className="st-row-ctl">
+          <input className="st-in" placeholder="What changed? (optional)" aria-label="Version note" value={note} onChange={(e) => setNote(e.target.value)} onKeyDown={(e) => e.key === "Enter" && doSave()} />
           <button type="button" className="st-btn st-btn-primary" onClick={doSave}>
-            Save
+            Save version
           </button>
-          <button type="button" className="st-btn st-btn-ghost" onClick={doSaveAs}>
-            Save as…
-          </button>
-          <button type="button" className="st-btn st-btn-ghost" onClick={() => file.current?.click()}>
-            Import JSON
-          </button>
-          <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => e.target.files?.[0] && onImport(e.target.files[0])} />
         </div>
-        <p className="st-note">Saving writes design-systems/{system.meta.id}/ and keeps a version you can return to.</p>
       </section>
 
       <section className="st-sec st-sec-list">
         <div className="st-sec-head">
-          <h3>Saved systems</h3>
-          <button type="button" className="st-link" onClick={refresh}>
-            Refresh
-          </button>
+          <h3>Versions</h3>
         </div>
-        {list.length === 0 ? <p className="st-empty">Nothing saved yet.</p> : null}
-        {list.map((s) => (
-          <div key={s.id} className="st-saved" data-active={s.id === system.meta.id ? "" : undefined}>
-            <div className="st-item-main">
-              <b>{s.name}</b>
-              <small>
-                {s.versions} versions · {s.rules} rules · {new Date(s.updatedAt).toLocaleString()}
-              </small>
-            </div>
-            <div className="st-row-ctl">
-              <button type="button" className="st-mini" onClick={() => open(s.id)}>
-                Open
-              </button>
-              <button type="button" className="st-mini" onClick={() => duplicate(s.id)}>
-                Duplicate
-              </button>
-              <button type="button" className="st-mini" onClick={() => remove(s.id)} aria-label={`Delete ${s.name}`}>
-                Delete
-              </button>
-            </div>
-          </div>
-        ))}
-      </section>
-
-      <section className="st-sec st-sec-list">
-        <div className="st-sec-head">
-          <h3>Versions of this system</h3>
-        </div>
-        {versions.length === 0 ? <p className="st-empty">Versions appear here after you save.</p> : null}
-        {versions.slice(0, 12).map((v) => (
+        {versions.length === 0 ? <p className="st-empty">No versions yet.</p> : null}
+        {versions.slice(0, 20).map((v) => (
           <div key={v.version} className="st-saved">
             <div className="st-item-main">
               <b>{v.note || "Snapshot"}</b>
-              <small>{v.version.slice(0, 19).replace("T", " ")}</small>
+              <small>{when(v.version)}</small>
             </div>
             <button type="button" className="st-mini" onClick={() => restore(v.version)}>
               Restore
@@ -238,30 +157,48 @@ export function SystemsPanel() {
 
       <section className="st-sec">
         <div className="st-sec-head">
-          <div>
-            <h3>What changed?</h3>
-            <p>Compare the current draft with a version or starter.</p>
-          </div>
+          <h3>What changed?</h3>
         </div>
         <div className="st-row-ctl">
-          <select className="st-in" aria-label="Compare against" value={diffA} onChange={(e) => setDiffA(e.target.value)}>
-            <option value="baseline">Last saved / loaded</option>
-            {versions.map((v) => (
-              <option key={v.version} value={`v:${v.version}`}>
-                Version {v.version.slice(0, 19)}
-              </option>
-            ))}
-            {STARTERS.map((s) => (
-              <option key={s.meta.id} value={`s:${s.meta.id}`}>
-                Starter: {s.meta.name}
-              </option>
-            ))}
-          </select>
+          <Pick aria-label="Compare against" value={diffA} onChange={(e) => setDiffA(e.target.value)}>
+            <option value="baseline">Last version</option>
+            {versions.length ? (
+              <optgroup label="Versions">
+                {versions.map((v) => (
+                  <option key={v.version} value={`v:${v.version}`}>
+                    {v.note || "Snapshot"} · {when(v.version)}
+                  </option>
+                ))}
+              </optgroup>
+            ) : null}
+            <optgroup label="Starter looks">
+              {STARTERS.map((s) => (
+                <option key={s.meta.id} value={`s:${s.meta.id}`}>
+                  {s.meta.name}
+                </option>
+              ))}
+            </optgroup>
+          </Pick>
           <button type="button" className="st-btn st-btn-ghost" onClick={runDiff}>
             Compare
           </button>
         </div>
         {diff ? <DiffList entries={diff} /> : null}
+      </section>
+
+      <section className="st-sec">
+        <div className="st-sec-head">
+          <h3>File</h3>
+        </div>
+        <div className="st-row-ctl st-wrap">
+          <button type="button" className="st-btn st-btn-ghost" onClick={() => downloadJson(system)}>
+            Download JSON
+          </button>
+          <button type="button" className="st-btn st-btn-ghost" onClick={() => file.current?.click()}>
+            Replace from JSON…
+          </button>
+          <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => e.target.files?.[0] && onImport(e.target.files[0])} />
+        </div>
       </section>
     </div>
   );
@@ -340,7 +277,7 @@ function AgentKit() {
         >
           {copied ? "Copied" : "Copy setup prompt"}
         </button>
-        <button type="button" className="st-link" onClick={() => set({ panel: "guide" })}>
+        <button type="button" className="st-link" onClick={() => set({ panel: "guide", panelOpen: true, dialog: null })}>
           Edit the Guide
         </button>
       </div>

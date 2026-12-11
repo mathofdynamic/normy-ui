@@ -101,6 +101,15 @@ review of those screenshots.
 - [x] Bugs: marquee seam jump, unreadable page menu in dark, Studio/page theme out of sync
 - [x] motion-check 17/17, components-check 10/10, e2e 14/14, kit UI 10/10, flash 10/10; kit typechecks in a fresh app
 
+## M-n Simpler Studio: workspace, setup, Figma-style editor
+- [x] Libraries workspace at /studio (grid/list, sort, search, rename, duplicate, download, delete, import)
+- [x] Five-step setup at /studio/new with live preview and presets
+- [x] Editor at /studio/<id>: navigator left, properties right, main menu, dialogs for versions/history/export
+- [x] Themed Pick/Menu replace every native select; autosave to disk + versions on Ctrl S
+- [x] Tests moved to the new routes (scripts/open-library.mjs); they wait for the canvas to hydrate instead of fixed pauses
+- [x] e2e 19/19, components-check 10/10, motion-check 17/17, kit UI pass, flash 10/10
+- [x] Fixed: the canvas reloaded once after setup (the ?welcome query rewrite); the tour flag now lives in sessionStorage
+
 ## Log
 - 2026-11-18: engine + 62 components render from data (smoke test light/dark OK, no console errors). Notes:
   hydration-safe motion runtime (no DOM attribute bookkeeping); stateful parts; overlay roots are display:contents wrappers.

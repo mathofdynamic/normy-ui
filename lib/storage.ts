@@ -21,9 +21,11 @@ export interface SystemSummary {
   versions: number;
   rules: number;
   tokens: number;
+  /** The whole system, for thumbnails (only with listSystems({ full: true })). */
+  system?: DesignSystem;
 }
 
-export async function listSystems(): Promise<SystemSummary[]> {
+export async function listSystems({ full = false }: { full?: boolean } = {}): Promise<SystemSummary[]> {
   await mkdir(ROOT, { recursive: true });
   const ids = (await readdir(ROOT, { withFileTypes: true })).filter((d) => d.isDirectory()).map((d) => d.name);
   const out: SystemSummary[] = [];
@@ -31,7 +33,7 @@ export async function listSystems(): Promise<SystemSummary[]> {
     try {
       const s = await getSystem(id);
       const versions = await listVersions(id);
-      out.push({ id, name: s.meta.name, description: s.meta.description, tags: s.meta.tags, updatedAt: s.meta.updatedAt, versions: versions.length, rules: s.rules.length, tokens: Object.keys(s.tokens).length + Object.keys(s.dark).length });
+      out.push({ id, name: s.meta.name, description: s.meta.description, tags: s.meta.tags, updatedAt: s.meta.updatedAt, versions: versions.length, rules: s.rules.length, tokens: Object.keys(s.tokens).length + Object.keys(s.dark).length, ...(full ? { system: s } : null) });
     } catch {
       /* skip broken folders */
     }
@@ -52,13 +54,14 @@ export async function exists(id: string) {
   }
 }
 
-/** Save the current system and write an immutable snapshot. */
-export async function saveSystem(system: DesignSystem, note?: string): Promise<{ version: string }> {
+/** Save the current system. Writes an immutable snapshot unless `snapshot` is false (autosave). */
+export async function saveSystem(system: DesignSystem, note?: string, { snapshot = true }: { snapshot?: boolean } = {}): Promise<{ version: string | null }> {
   const s = parseSystem(system);
   const d = dir(s.meta.id);
   await mkdir(path.join(d, "versions"), { recursive: true });
   const json = JSON.stringify(s, null, 2);
   await writeFile(path.join(d, "system.json"), json, "utf8");
+  if (!snapshot) return { version: null };
   const version = new Date().toISOString().replace(/[:.]/g, "-");
   await writeFile(path.join(d, "versions", `${version}.json`), JSON.stringify({ note: note ?? "", system: s }, null, 2), "utf8");
   return { version };

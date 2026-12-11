@@ -2,6 +2,7 @@
 // Usage: bash scripts/with-server.sh node scripts/shoot-studio.mjs <outDir> [--width=1440] [--mode=light]
 import { mkdirSync } from "node:fs";
 import { launch } from "./launch-browser.mjs";
+import { openLibrary } from "./open-library.mjs";
 
 const args = process.argv.slice(2);
 const flags = Object.fromEntries(args.filter((a) => a.startsWith("--")).map((a) => { const [k, v] = a.slice(2).split("="); return [k, v ?? "1"]; }));
@@ -22,7 +23,7 @@ const shot = async (name) => {
   await p.screenshot({ path: `${outDir}/${name}-${width}-${mode}.png` });
 };
 
-await p.goto(`${BASE}/studio`, { waitUntil: "networkidle", timeout: 120000 });
+await openLibrary(p, BASE, { id: "showcase", name: "Showcase" });
 await p.waitForTimeout(2500);
 await shot("01-welcome");
 await p.keyboard.press("Escape");
@@ -35,7 +36,7 @@ await p.getByRole("radio", { name: "Pill" }).click();
 await shot("03-style-changed");
 
 // Edit: select an element in the canvas
-await p.getByRole("button", { name: /^Edit/ }).first().click();
+await p.getByRole("tab", { name: "Edit" }).click();
 await shot("04-edit-browse");
 await p.getByRole("button", { name: /Select an element/ }).click();
 await p.waitForTimeout(300);
@@ -48,9 +49,16 @@ await p.getByRole("radio", { name: "Advanced" }).click();
 await shot("07-advanced");
 await p.getByRole("radio", { name: "Simple" }).click();
 
-for (const panel of ["Pages", "Library", "Export", "History"]) {
-  await p.locator(".st-rail-btn", { hasText: panel }).click();
-  await shot(`08-${panel.toLowerCase()}`);
+for (const view of ["Components", "Motion", "Pages"]) {
+  await p.locator(".st-nav [role=tab]", { hasText: view }).click();
+  await p.waitForTimeout(1500);
+  await shot(`08-${view.toLowerCase()}`);
+}
+for (const [item, name] of [["Versions", "versions"], ["Export", "export"], ["History", "history"]]) {
+  await p.getByRole("button", { name: "Main menu" }).click();
+  await p.getByRole("menuitem", { name: new RegExp(`^${item}`) }).click();
+  await shot(`09-${name}`);
+  await p.keyboard.press("Escape");
 }
 console.log(errors.length ? `ERRORS:\n${errors.slice(0, 5).join("\n")}` : "no page errors");
 await b.close();

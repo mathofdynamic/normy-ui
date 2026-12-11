@@ -9,6 +9,7 @@ import { findRule } from "@/engine/system";
 import { BREAKPOINTS, STATES, type DesignSystem, type GroupId, type PropertyDef, type Scope, type Value } from "@/engine/types";
 import { PropertyControl } from "./controls";
 import { useStudio } from "./store";
+import { Pick } from "./menu";
 
 /* ------------------------------------------------------------------ *
  * Inspector — generated entirely from the registry. Shows the scope,
@@ -49,14 +50,14 @@ function ScopeEditor() {
     <label>
       {label}
       <span className="st-row-ctl">
-        <select className="st-in" value={value ?? ""} onChange={(e) => onChange(e.target.value || undefined)} aria-label={label}>
+        <Pick className="st-in" value={value ?? ""} onChange={(e) => onChange(e.target.value || undefined)} aria-label={label}>
           <option value="">any</option>
           {options.map((o) => (
             <option key={o} value={o}>
               {o}
             </option>
           ))}
-        </select>
+        </Pick>
         {add ? (
           <button type="button" className="st-mini" onClick={add} aria-label={`Add ${label}`}>
             +
@@ -79,14 +80,14 @@ function ScopeEditor() {
       </div>
       <label>
         Component
-        <select className="st-in" value={scope.component ?? ""} onChange={(e) => setScope(e.target.value ? { component: e.target.value } : {})} aria-label="Component">
+        <Pick className="st-in" value={scope.component ?? ""} onChange={(e) => setScope(e.target.value ? { component: e.target.value } : {})} aria-label="Component">
           <option value="">Global (tokens)</option>
           {COMPONENTS.map((c) => (
             <option key={c.type} value={c.type}>
               {c.label}
             </option>
           ))}
-        </select>
+        </Pick>
       </label>
       {def ? (
         <>

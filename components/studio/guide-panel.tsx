@@ -225,7 +225,7 @@ export function GuidePanel() {
         <Lessons />
       </section>
       <section className="st-sec">
-        <button type="button" className="st-btn st-btn-primary st-wide-btn" onClick={() => set({ panel: "export" })}>
+        <button type="button" className="st-btn st-btn-primary st-wide-btn" onClick={() => set({ dialog: "export" })}>
           Export the Agent Kit <Icon name="arrow-right" />
         </button>
       </section>

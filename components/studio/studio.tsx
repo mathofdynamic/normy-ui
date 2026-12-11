@@ -1,93 +1,169 @@
 "use client";
 
 import NextLink from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CommandPalette, Dialog, DialogContent, Dropdown, Toaster, Tooltip, useCommandShortcut, useToast, type CommandItem } from "@/components/normy";
-import { Icon } from "@/components/normy/icon";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { CommandPalette, Dialog, DialogContent, Toaster, Tooltip, useCommandShortcut, useToast, type CommandItem } from "@/components/normy";
+import { Icon, type IconName } from "@/components/normy/icon";
 import { PREVIEW_PAGES } from "@/components/preview/pages";
 import { COMPONENTS } from "@/engine/components";
 import { applyMode, applySystem, LS_CSS, LS_SYSTEM } from "@/engine/runtime/apply";
 import { broadcast } from "@/engine/runtime/channel";
 import { compile } from "@/engine/compile";
-import { cloneSystem, parseSystem } from "@/engine/system";
+import { parseSystem } from "@/engine/system";
 import { STARTERS } from "@/engine/systems";
 import { STUDIO_SYSTEM } from "@/engine/systems/studio";
-import { STATES, type StateName } from "@/engine/types";
+import { STATES, type DesignSystem, type StateName } from "@/engine/types";
 import { Canvas } from "./canvas";
+import { initialMode, readUiPrefs, writeUiPrefs } from "./chrome";
 import { describeScope, EditPanel, STATE_LABEL } from "./edit-panel";
-import { ExportPanel, HistoryPanel, saveCurrent, SystemsPanel } from "./panels";
+import { ExportPanel, HistoryPanel, saveCurrent, VersionsPanel } from "./panels";
 import { GuidePanel } from "./guide-panel";
 import { CATS, COMPONENTS_PATH } from "@/components/preview/component-list";
+import { autosaveLibrary, downloadJson, getLibrary, restyleFrom, touchRecent } from "./libraries";
+import { Menu, Pick, type MenuEntry } from "./menu";
 import { StylePanel } from "./style-panel";
 import { MotionPanel } from "./motion-panel";
 import { MOTION_PATH, MOTION_TABS } from "@/components/preview/motion-list";
-import { DEVICES, useStudio, type Device, type Panel } from "./store";
-import { SystemThumb } from "./system-thumb";
+import { DEVICES, useStudio, type Device, type Panel, type StudioDialog } from "./store";
+import { Logo } from "./workspace";
 
-const DRAFT_KEY = "normy:studio-draft";
-const UI_KEY = "normy:studio-ui";
-const WELCOME_KEY = "normy:studio-welcomed";
+const libUiKey = (id: string) => `normy:lib-ui:${id}`;
+const draftKey = (id: string) => `normy:draft:${id}`;
 
-/* ---------------- persistence ---------------- */
+/* ---------------- loading + autosave ---------------- */
 
-/** Autosave the draft, publish it as the active system for every other page/tab. */
-function usePersistence(onFirstRun: () => void) {
+type LoadState = "loading" | "ready" | "missing";
+
+/** Open library `id`: load it from disk (or a newer unsynced browser copy), then autosave every change. */
+function useLibrary(id: string): LoadState {
+  const [state, setState] = useState<LoadState>("loading");
   useEffect(() => {
-    let restored = false;
-    try {
-      const raw = localStorage.getItem(DRAFT_KEY);
-      if (raw) {
-        const d = JSON.parse(raw);
-        const sys = parseSystem(d.system);
-        useStudio.getState().load(sys, d.savedId ?? null);
-        if (d.baseline) useStudio.setState({ baseline: parseSystem(d.baseline) });
-        if (d.page) useStudio.setState({ page: d.page });
-        restored = true;
-      }
-    } catch {
-      /* ignore corrupt drafts */
-    }
-    if (!restored && !localStorage.getItem(WELCOME_KEY)) onFirstRun();
+    let alive = true;
     let timer: ReturnType<typeof setTimeout> | null = null;
+    let unsub = () => {};
     const bc = broadcast();
-    const unsub = useStudio.subscribe((s, prev) => {
-      if (s.system === prev.system && s.page === prev.page && s.baseline === prev.baseline) return;
-      if (s.system !== prev.system) bc?.postMessage({ type: "system", system: s.system });
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(() => {
+    void (async () => {
+      let sys: DesignSystem;
+      try {
+        sys = await getLibrary(id);
+      } catch {
+        if (alive) setState("missing");
+        return;
+      }
+      // A copy that never reached the disk (server was down) wins if it is newer.
+      let pending = false;
+      try {
+        const raw = localStorage.getItem(draftKey(id));
+        if (raw) {
+          const d = parseSystem(JSON.parse(raw));
+          if (d.meta.id === id && d.meta.updatedAt > sys.meta.updatedAt) {
+            sys = d;
+            pending = true;
+          } else localStorage.removeItem(draftKey(id));
+        }
+      } catch {
+        /* ignore corrupt copies */
+      }
+      if (!alive) return;
+      const ui = (() => {
         try {
-          localStorage.setItem(DRAFT_KEY, JSON.stringify({ system: s.system, baseline: s.baseline, savedId: s.savedId, page: s.page }));
-          localStorage.setItem(LS_SYSTEM, JSON.stringify(s.system));
-          localStorage.setItem(LS_CSS, compile(s.system, COMPONENTS).css);
+          return JSON.parse(localStorage.getItem(libUiKey(id)) ?? "{}") as { page?: string };
+        } catch {
+          return {};
+        }
+      })();
+      const page = ui.page ?? "/preview/saas";
+      const inComp = page.startsWith(COMPONENTS_PATH);
+      const inMotion = page.startsWith(MOTION_PATH);
+      useStudio.getState().load(sys, id);
+      useStudio.setState({
+        page,
+        lastPage: inComp || inMotion ? "/preview/saas" : page,
+        lastComponentPage: inComp ? page : COMPONENTS_PATH,
+        lastMotionPage: inMotion ? page : `${MOTION_PATH}/entrance`,
+        scope: {},
+        picked: null,
+        inspect: false,
+        compare: false,
+        force: [],
+        dialog: null,
+        instances: [],
+        saveState: pending ? "offline" : "saved",
+        panel: inMotion ? "motion" : "style",
+      });
+      touchRecent(id);
+      setState("ready");
+
+      const publish = (s: DesignSystem) => {
+        try {
+          localStorage.setItem(LS_SYSTEM, JSON.stringify(s));
+          localStorage.setItem(LS_CSS, compile(s, COMPONENTS).css);
         } catch {
           /* quota */
         }
-      }, 400);
-    });
+      };
+      publish(sys);
+      const flush = async () => {
+        const s = useStudio.getState().system;
+        publish(s);
+        useStudio.setState({ saveState: "saving" });
+        try {
+          await autosaveLibrary(s);
+          localStorage.removeItem(draftKey(id));
+          if (useStudio.getState().system === s) useStudio.setState({ saveState: "saved" });
+        } catch {
+          try {
+            localStorage.setItem(draftKey(id), JSON.stringify(s));
+          } catch {
+            /* quota */
+          }
+          useStudio.setState({ saveState: "offline" });
+        }
+      };
+      if (pending) void flush();
+      unsub = useStudio.subscribe((s, prev) => {
+        if (s.page !== prev.page) {
+          try {
+            localStorage.setItem(libUiKey(id), JSON.stringify({ page: s.page }));
+          } catch {
+            /* ignore */
+          }
+        }
+        if (s.system === prev.system) return;
+        bc?.postMessage({ type: "system", system: s.system });
+        if (s.saveState !== "saving") useStudio.setState({ saveState: "saving" });
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(flush, 700);
+      });
+    })();
     return () => {
+      alive = false;
       unsub();
-      if (timer) clearTimeout(timer);
+      if (timer) {
+        clearTimeout(timer);
+        // Leaving with a pending change: save it now.
+        void autosaveLibrary(useStudio.getState().system).catch(() => {});
+      }
     };
-  }, [onFirstRun]);
+  }, [id]);
+  return state;
 }
 
-/* ---------------- UI preferences (size + panel width) ---------------- */
+/* ---------------- UI preferences (size + panel widths) ---------------- */
 
 export type UiSize = "compact" | "default" | "large";
-const UI_PX: Record<UiSize, number> = { compact: 14, default: 16, large: 18 };
+const UI_PX: Record<UiSize, number> = { compact: 13, default: 14, large: 16 };
 
 function useUiPrefs() {
   const [size, setSize] = useState<UiSize>("default");
-  const [width, setWidth] = useState(400);
+  const [width, setWidth] = useState(340);
   useEffect(() => {
-    try {
-      const p = JSON.parse(localStorage.getItem(UI_KEY) ?? "{}");
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- restore persisted prefs on mount
-      if (p.size) setSize(p.size);
-      if (p.width) setWidth(p.width);
-    } catch {
-      /* ignore */
-    }
+    const p = readUiPrefs();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- restore persisted prefs on mount
+    if (p.size === "compact" || p.size === "default" || p.size === "large") setSize(p.size);
+    if (p.width) setWidth(p.width);
+    if (p.navOpen === false || window.innerWidth < 820) useStudio.setState({ navOpen: false });
   }, []);
   useEffect(() => {
     document.documentElement.style.fontSize = `${UI_PX[size]}px`;
@@ -95,360 +171,315 @@ function useUiPrefs() {
       document.documentElement.style.fontSize = "";
     };
   }, [size]);
-  const persist = (patch: { size?: UiSize; width?: number }) => {
-    try {
-      const cur = JSON.parse(localStorage.getItem(UI_KEY) ?? "{}");
-      localStorage.setItem(UI_KEY, JSON.stringify({ ...cur, ...patch }));
-    } catch {
-      /* ignore */
-    }
-  };
   return {
     size,
     setSize: (s: UiSize) => {
       setSize(s);
-      persist({ size: s });
+      writeUiPrefs({ size: s });
     },
     width,
     setWidth: (w: number) => {
       setWidth(w);
-      persist({ width: w });
+      writeUiPrefs({ width: w });
     },
   };
 }
 
 /* ---------------- top bar ---------------- */
 
-function Logo() {
+function SaveBadge() {
+  const saveState = useStudio((s) => s.saveState);
+  const label = saveState === "saving" ? "Saving…" : saveState === "offline" ? "Not saved: server unreachable" : saveState === "error" ? "Save failed" : "Saved";
   return (
-    <svg viewBox="0 0 20 20" width="22" height="22" aria-hidden fill="none">
-      <rect x="1" y="1" width="18" height="18" rx="5" fill="currentColor" />
-      <circle cx="10" cy="10" r="3.4" fill="var(--n-color-accent)" />
-    </svg>
+    <span className="st-status" data-state={saveState} aria-live="polite">
+      {label}
+    </span>
+  );
+}
+
+function MainMenu({ onPalette, onHelp, ui }: { onPalette: () => void; onHelp: () => void; ui: ReturnType<typeof useUiPrefs> }) {
+  const router = useRouter();
+  const toast = useToast();
+  const speed = useStudio((s) => s.speed);
+  const motionOff = useStudio((s) => s.motionOff);
+  const force = useStudio((s) => s.force);
+  const navOpen = useStudio((s) => s.navOpen);
+  const panelOpen = useStudio((s) => s.panelOpen);
+  const st = useStudio.getState();
+  const items: MenuEntry[] = [
+    { label: "Back to libraries", icon: "arrow-left", onSelect: () => router.push("/studio") },
+    { label: "New library…", icon: "plus", onSelect: () => router.push("/studio/new") },
+    { type: "separator" },
+    {
+      label: "Save version",
+      icon: "bookmark",
+      shortcut: "Ctrl S",
+      onSelect: async () => {
+        try {
+          await saveCurrent();
+          toast({ title: "Version saved", variant: "success" });
+        } catch (e) {
+          toast({ title: "Save failed", description: (e as Error).message, variant: "danger" });
+        }
+      },
+    },
+    { label: "Versions & compare…", icon: "git-branch", onSelect: () => st.set({ dialog: "versions" }) },
+    { label: "History…", icon: "clock", onSelect: () => st.set({ dialog: "history" }) },
+    { label: "Export…", icon: "upload", onSelect: () => st.set({ dialog: "export" }) },
+    { label: "Download JSON", icon: "download", onSelect: () => downloadJson(useStudio.getState().system) },
+    { type: "separator" },
+    {
+      type: "sub",
+      label: "View",
+      icon: "eye",
+      items: [
+        { label: "Navigator (left)", checked: navOpen, onSelect: () => (st.set({ navOpen: !navOpen }), writeUiPrefs({ navOpen: !navOpen })) },
+        { label: "Properties (right)", checked: panelOpen, onSelect: () => st.set({ panelOpen: !panelOpen }) },
+        { type: "separator" },
+        { type: "label", label: "Interface size" },
+        ...(["compact", "default", "large"] as UiSize[]).map((s) => ({ label: s === "compact" ? "Small" : s === "default" ? "Medium" : "Large", checked: ui.size === s, onSelect: () => ui.setSize(s) })),
+      ],
+    },
+    {
+      type: "sub",
+      label: "Preview motion",
+      icon: "play",
+      items: [
+        { label: "Replay animations", icon: "refresh", onSelect: () => window.dispatchEvent(new Event("studio:replay")) },
+        { type: "separator" },
+        ...[0.25, 0.5, 1, 2].map((v) => ({ label: `Speed ${v}×`, checked: speed === v && !motionOff, onSelect: () => st.set({ speed: v, motionOff: false }) })),
+        { label: "Pause all motion", checked: motionOff, onSelect: () => st.set({ motionOff: !motionOff }) },
+      ],
+    },
+    {
+      type: "sub",
+      label: "Freeze state",
+      icon: "lock",
+      items: [
+        ...STATES.slice(0, 6).map((s) => ({ label: STATE_LABEL[s], checked: force.includes(s), onSelect: () => st.set({ force: force.includes(s) ? force.filter((x) => x !== s) : [...force, s as StateName] }) })),
+        ...(force.length ? [{ type: "separator" as const }, { label: "Clear frozen states", onSelect: () => st.set({ force: [] }) }] : []),
+      ],
+    },
+    { type: "separator" },
+    { label: "All commands…", icon: "command", shortcut: "Ctrl K", onSelect: onPalette },
+    { label: "Quick tour", icon: "help", onSelect: onHelp },
+  ];
+  return (
+    <Menu
+      items={items}
+      trigger={
+        <button type="button" className="st-menu-btn" aria-label="Main menu">
+          <Logo size={20} />
+          <Icon name="chevron-down" />
+        </button>
+      }
+    />
   );
 }
 
 function TopBar({ onPalette, onHelp, ui }: { onPalette: () => void; onHelp: () => void; ui: ReturnType<typeof useUiPrefs> }) {
   const system = useStudio((s) => s.system);
-  const baseline = useStudio((s) => s.baseline);
-  const savedId = useStudio((s) => s.savedId);
   const past = useStudio((s) => s.past);
   const future = useStudio((s) => s.future);
   const device = useStudio((s) => s.device);
   const mode = useStudio((s) => s.mode);
   const page = useStudio((s) => s.page);
   const compare = useStudio((s) => s.compare);
-  const force = useStudio((s) => s.force);
-  const speed = useStudio((s) => s.speed);
-  const motionOff = useStudio((s) => s.motionOff);
+  const navOpen = useStudio((s) => s.navOpen);
   const st = useStudio.getState();
-  const toast = useToast();
-  const dirty = system !== baseline && JSON.stringify(system) !== JSON.stringify(baseline);
-  const current = PREVIEW_PAGES.find((p) => p.path === page);
-  const inComponents = page.startsWith(COMPONENTS_PATH);
-  const inMotion = page.startsWith(MOTION_PATH);
-  const view = inComponents ? "components" : inMotion ? "motion" : "pages";
-
-  const save = async () => {
-    try {
-      await saveCurrent();
-      toast({ title: `Saved “${system.meta.name}”`, description: `design-systems/${system.meta.id}/`, variant: "success" });
-    } catch (e) {
-      toast({ title: "Save failed", description: (e as Error).message, variant: "danger" });
-    }
-  };
 
   return (
     <header className="st-top">
       <div className="st-top-left">
-        <NextLink href="/" aria-label="Normy home" className="st-logo">
-          <Logo />
-        </NextLink>
+        <MainMenu onPalette={onPalette} onHelp={onHelp} ui={ui} />
+        <Tooltip content={navOpen ? "Hide navigator" : "Show navigator"}>
+          <button
+            type="button"
+            className="st-icon"
+            aria-label={navOpen ? "Hide navigator" : "Show navigator"}
+            aria-pressed={navOpen}
+            onClick={() => {
+              st.set({ navOpen: !navOpen });
+              writeUiPrefs({ navOpen: !navOpen });
+            }}
+          >
+            <Icon name="layout" />
+          </button>
+        </Tooltip>
+        <span className="st-crumb">
+          <NextLink href="/studio">Libraries</NextLink>
+          <span aria-hidden>/</span>
+        </span>
         <div className="st-title">
-          <input className="st-name" aria-label="System name" value={system.meta.name} onChange={(e) => st.commit({ ...system, meta: { ...system.meta, name: e.target.value } }, "rename", true)} />
-          <span className="st-status" data-dirty={dirty ? "" : undefined}>
-            {dirty ? "Unsaved changes" : savedId ? "Saved" : "Draft · autosaved in this browser"}
-          </span>
+          <input className="st-name" aria-label="Library name" value={system.meta.name} onChange={(e) => st.commit({ ...system, meta: { ...system.meta, name: e.target.value } }, "rename", true)} />
+          <SaveBadge />
         </div>
       </div>
 
       <div className="st-top-center">
-        <div className="st-seg st-seg-top st-view-switch" role="radiogroup" aria-label="Canvas view">
-          <button type="button" role="radio" aria-checked={view === "pages"} data-active={view === "pages" ? "" : undefined} onClick={() => view !== "pages" && st.set({ page: st.lastPage, instances: [] })}>
-            Pages
-          </button>
-          <button type="button" role="radio" aria-checked={view === "components"} data-active={view === "components" ? "" : undefined} onClick={() => view !== "components" && st.set({ page: st.lastComponentPage, instances: [] })}>
-            Components
-          </button>
-          <button type="button" role="radio" aria-checked={view === "motion"} data-active={view === "motion" ? "" : undefined} onClick={() => view !== "motion" && st.set({ page: st.lastMotionPage, instances: [], panel: "motion", panelOpen: true })}>
-            Motion
-          </button>
-        </div>
-        <label className="st-page-pick">
-          <Icon name={inComponents ? "grid" : inMotion ? "zap" : (current?.icon ?? "layout")} />
-          {inMotion ? (
-            <select aria-label="Kind of motion" value={page.match(/^\/preview\/motion-studio\/[^/?#]+/)?.[0] ?? `${MOTION_PATH}/entrance`} onChange={(e) => st.set({ page: e.target.value, instances: [] })}>
-              {MOTION_TABS.map((t) => (
-                <option key={t.id} value={`${MOTION_PATH}/${t.id}`}>
-                  {t.label}
-                </option>
-              ))}
-            </select>
-          ) : inComponents ? (
-            <select aria-label="Component" value={page} onChange={(e) => st.set({ page: e.target.value, instances: [] })}>
-              <option value={COMPONENTS_PATH}>All components</option>
-              {CATS.map((g) => {
-                const items = COMPONENTS.filter((c) => c.category === g.id);
-                return items.length ? (
-                  <optgroup key={g.id} label={g.label}>
-                    {items.map((c) => (
-                      <option key={c.type} value={`${COMPONENTS_PATH}/${c.type}`}>
-                        {c.label}
-                      </option>
-                    ))}
-                  </optgroup>
-                ) : null;
-              })}
-            </select>
-          ) : (
-            <select aria-label="Preview page" value={current ? page : ""} onChange={(e) => st.set({ page: e.target.value, instances: [] })}>
-              {!current ? <option value="">{page}</option> : null}
-              {(["Landing", "Dashboard", "Labs"] as const).map((g) => (
-                <optgroup key={g} label={g}>
-                  {PREVIEW_PAGES.filter((p) => p.group === g).map((p) => (
-                    <option key={p.path} value={p.path}>
-                      {p.title}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
-          )}
-          <Icon name="chevron-down" />
-        </label>
-        <div className="st-seg st-seg-top" role="radiogroup" aria-label="Device">
-          {(Object.keys(DEVICES) as Device[]).map((d) => (
-            <button key={d} type="button" role="radio" aria-checked={device === d} data-active={device === d ? "" : undefined} onClick={() => st.set({ device: d })} title={DEVICES[d].label}>
-              {d === "fit" ? "Fit" : d === "mobile" ? "Phone" : d === "tablet" ? "Tablet" : "Desktop"}
-            </button>
-          ))}
-        </div>
-        <select className="st-device-select" aria-label="Device (compact)" value={device} onChange={(e) => st.set({ device: e.target.value as Device })}>
+        <Pick aria-label="Device" value={device} onChange={(e) => st.set({ device: e.target.value as Device })} className="st-in st-pick-quiet" icon={device === "mobile" ? "phone" : device === "fit" ? "layout" : "cpu"} align="center">
           {(Object.keys(DEVICES) as Device[]).map((d) => (
             <option key={d} value={d}>
               {DEVICES[d].label}
             </option>
           ))}
-        </select>
-        <Tooltip content={mode === "dark" ? "Switch to light (Studio and page)" : "Switch to dark (Studio and page)"}>
-          <button type="button" className="st-icon st-icon-lg" aria-label="Toggle light / dark" onClick={() => st.set({ mode: mode === "dark" ? "light" : "dark" })}>
-            <Icon name={mode === "dark" ? "moon" : "sun"} />
-          </button>
-        </Tooltip>
+        </Pick>
       </div>
 
       <div className="st-top-right">
         <Tooltip content="Undo" shortcut="Ctrl Z">
-          <button type="button" className="st-icon st-icon-lg" aria-label="Undo" onClick={st.undo} disabled={!past.length}>
+          <button type="button" className="st-icon" aria-label="Undo" onClick={st.undo} disabled={!past.length}>
             <Icon name="arrow-left" />
           </button>
         </Tooltip>
         <Tooltip content="Redo" shortcut="Ctrl ⇧ Z">
-          <button type="button" className="st-icon st-icon-lg" aria-label="Redo" onClick={st.redo} disabled={!future.length}>
+          <button type="button" className="st-icon" aria-label="Redo" onClick={st.redo} disabled={!future.length}>
             <Icon name="arrow-right" />
           </button>
         </Tooltip>
-        <Tooltip content="Before / after: last saved vs. now">
-          <button type="button" className="st-icon st-icon-lg" aria-label="Compare" aria-pressed={compare} data-active={compare ? "" : undefined} onClick={() => st.set({ compare: !compare })}>
-            <Icon name="layout" />
+        <Tooltip content="Before / after: last version vs. now">
+          <button type="button" className="st-icon" aria-label="Compare" aria-pressed={compare} data-active={compare ? "" : undefined} onClick={() => st.set({ compare: !compare })}>
+            <Icon name="git-branch" />
           </button>
         </Tooltip>
-        <Dropdown
-          trigger={
-            <button type="button" className="st-icon st-icon-lg" aria-label="More options">
-              <Icon name="menu" />
-            </button>
-          }
-          items={[
-            { type: "label", label: "Interface size" },
-            ...(["compact", "default", "large"] as UiSize[]).map((s) => ({ label: `${ui.size === s ? "✓ " : ""}${s[0].toUpperCase()}${s.slice(1)}`, onSelect: () => ui.setSize(s) })),
-            { type: "separator" as const },
-            { type: "label", label: "Preview motion (not saved)" },
-            { label: "Replay animations", onSelect: () => window.dispatchEvent(new Event("studio:replay")) },
-            ...[0.25, 0.5, 1, 2].map((v) => ({ label: `${speed === v && !motionOff ? "✓ " : ""}Speed ${v}×`, onSelect: () => st.set({ speed: v, motionOff: false }) })),
-            { label: `${motionOff ? "✓ " : ""}Pause all motion`, onSelect: () => st.set({ motionOff: !motionOff }) },
-            { type: "separator" as const },
-            { type: "label", label: "Freeze selected component in a state" },
-            ...STATES.slice(0, 6).map((s) => ({ label: `${force.includes(s) ? "✓ " : ""}${STATE_LABEL[s]}`, onSelect: () => st.set({ force: force.includes(s) ? force.filter((x) => x !== s) : [...force, s as StateName] }) })),
-            ...(force.length ? [{ label: "Clear frozen states", onSelect: () => st.set({ force: [] }) }] : []),
-            { type: "separator" as const },
-            { label: "Open this page in a new tab", onSelect: () => window.open(page, "_blank") },
-            { label: "All commands…  Ctrl K", onSelect: onPalette },
-            { label: "Welcome & tips", onSelect: onHelp },
-          ]}
-        />
-        <button type="button" className="st-btn st-btn-ghost" onClick={() => st.set({ panel: "export", panelOpen: true })}>
+        <Tooltip content={mode === "dark" ? "Light theme (Studio and page)" : "Dark theme (Studio and page)"}>
+          <button type="button" className="st-icon" aria-label="Toggle light / dark" onClick={() => st.set({ mode: mode === "dark" ? "light" : "dark" })}>
+            <Icon name={mode === "dark" ? "moon" : "sun"} />
+          </button>
+        </Tooltip>
+        <Tooltip content="Open this page in a new tab">
+          <button type="button" className="st-icon" aria-label="Open page in new tab" onClick={() => window.open(page, "_blank")}>
+            <Icon name="play" />
+          </button>
+        </Tooltip>
+        <button type="button" className="st-btn st-btn-primary st-btn-sm" onClick={() => st.set({ dialog: "export" })}>
           Export
-        </button>
-        <button type="button" className="st-btn st-btn-primary" onClick={save}>
-          Save
         </button>
       </div>
     </header>
   );
 }
 
-/* ---------------- rail + panel ---------------- */
+/* ---------------- left: navigator ---------------- */
 
-const RAIL: Array<{ id: Panel; label: string; icon: Parameters<typeof Icon>[0]["name"]; hint: string }> = [
-  { id: "style", label: "Style", icon: "palette", hint: "Colours, type, shape, depth, motion" },
-  { id: "edit", label: "Edit", icon: "cursor", hint: "Click anything and change it" },
-  { id: "motion", label: "Motion", icon: "zap", hint: "Entrance, open & close, hover and press, loops" },
-  { id: "components", label: "Components", icon: "grid", hint: "Every component, one at a time" },
-  { id: "pages", label: "Pages", icon: "layout", hint: "Preview your system on real pages" },
-  { id: "guide", label: "Guide", icon: "wand", hint: "The rules your AI agents follow" },
-  { id: "library", label: "Library", icon: "layers", hint: "Saved systems, versions, import" },
-  { id: "export", label: "Export", icon: "upload", hint: "Agent Kit for your AI agents, plus CSS, Tailwind, tokens" },
-  { id: "history", label: "History", icon: "clock", hint: "Every change, jump back to any" },
-];
+type View = "pages" | "components" | "motion";
+const viewOf = (page: string): View => (page.startsWith(COMPONENTS_PATH) ? "components" : page.startsWith(MOTION_PATH) ? "motion" : "pages");
+const MOTION_ICONS: Record<string, IconName> = { entrance: "arrow-up", "open-close": "layers", interactive: "cursor", loops: "refresh" };
 
-function Rail({ ui }: { ui: ReturnType<typeof useUiPrefs> }) {
-  const panel = useStudio((s) => s.panel);
-  const open = useStudio((s) => s.panelOpen);
-  const set = useStudio((s) => s.set);
-  const rules = useStudio((s) => s.system.rules.length);
+function NavRow({ icon, label, active, onClick, count }: { icon?: IconName; label: string; active: boolean; onClick: () => void; count?: number }) {
   return (
-    <nav className="st-rail" aria-label="Studio sections">
-      {RAIL.map((r) => (
-        <Tooltip key={r.id} content={r.hint} side="right">
-          <button
-            type="button"
-            className="st-rail-btn"
-            aria-current={panel === r.id && open ? "page" : undefined}
-            data-active={panel === r.id && open ? "" : undefined}
-            onClick={() => {
-              set(panel === r.id ? { panelOpen: !open } : { panel: r.id, panelOpen: true });
-              // The Motion panel works with its live pages on the canvas.
-              if (r.id === "motion" && panel !== r.id && !useStudio.getState().page.startsWith(MOTION_PATH)) set({ page: useStudio.getState().lastMotionPage, instances: [] });
-            }}
-          >
-            <Icon name={r.icon} />
-            <span>{r.label}</span>
-            {r.id === "edit" && rules ? <i className="st-rail-badge">{rules}</i> : null}
-          </button>
-        </Tooltip>
-      ))}
-      <span className="st-rail-spacer" />
-      <Tooltip content={`Interface size: ${ui.size} — click to change`} side="right">
-        <button
-          type="button"
-          className="st-rail-btn"
-          aria-label={`Interface size: ${ui.size}`}
-          onClick={() => ui.setSize(ui.size === "compact" ? "default" : ui.size === "default" ? "large" : "compact")}
-        >
-          <span className="st-size-glyph" data-size={ui.size}>
-            Aa
-          </span>
-          <span>{ui.size === "compact" ? "Small" : ui.size === "default" ? "Medium" : "Large"}</span>
-        </button>
-      </Tooltip>
-      <Tooltip content={open ? "Hide panel" : "Show panel"} side="right">
-        <button type="button" className="st-rail-btn" aria-label={open ? "Hide panel" : "Show panel"} onClick={() => set({ panelOpen: !open })}>
-          <Icon name={open ? "arrow-left" : "arrow-right"} />
-          <span>{open ? "Hide" : "Show"}</span>
-        </button>
-      </Tooltip>
-    </nav>
+    <button type="button" className="st-nav-row" data-active={active ? "" : undefined} aria-current={active ? "page" : undefined} onClick={onClick}>
+      {icon ? <Icon name={icon} /> : <span className="st-nav-dot" />}
+      <span className="st-nav-label">{label}</span>
+      {count ? <small className="st-nav-count">{count}</small> : null}
+    </button>
   );
 }
 
-function PagesPanel() {
+function Navigator() {
   const page = useStudio((s) => s.page);
   const set = useStudio((s) => s.set);
+  const rules = useStudio((s) => s.system.rules);
+  const [q, setQ] = useState("");
+  const view = viewOf(page);
+  const go = (p: string) => set({ page: p, instances: [] });
+  const switchTo = (v: View) => {
+    if (v === view) return;
+    const st = useStudio.getState();
+    if (v === "pages") go(st.lastPage);
+    else if (v === "components") go(st.lastComponentPage);
+    else set({ page: st.lastMotionPage, instances: [], panel: "motion", panelOpen: true });
+  };
+  const edits = useMemo(() => {
+    const m: Record<string, number> = {};
+    for (const r of rules) if (r.scope.component) m[r.scope.component] = (m[r.scope.component] ?? 0) + 1;
+    return m;
+  }, [rules]);
+  const comps = COMPONENTS.filter((c) => !q || `${c.label} ${c.type}`.toLowerCase().includes(q.toLowerCase()));
   return (
-    <div className="st-panel-body">
-      <div className="st-panel-intro">
-        <h2>Pages</h2>
-        <p>Real product screens built only from Normy components. Check your system on each of them.</p>
-      </div>
-      {(["Landing", "Dashboard", "Labs"] as const).map((g) => (
-        <section key={g} className="st-sec st-sec-list">
-          <h4 className="st-list-title">{g === "Labs" ? "Tools" : g === "Landing" ? "Marketing pages" : "App screens"}</h4>
-          {PREVIEW_PAGES.filter((p) => p.group === g).map((p) => (
-            <button key={p.path} type="button" className="st-item" data-active={page === p.path ? "" : undefined} onClick={() => set({ page: p.path, instances: [] })}>
-              <span className="st-item-icon">
-                <Icon name={p.icon} />
-              </span>
-              <span className="st-item-main">
-                <b>{p.title}</b>
-                <small>{p.description}</small>
-              </span>
+    <aside className="st-nav" aria-label="Navigator">
+      <div className="st-nav-head">
+        <div className="st-ptabs" role="tablist" aria-label="Canvas view">
+          {(["pages", "components", "motion"] as View[]).map((v) => (
+            <button key={v} type="button" role="tab" aria-selected={view === v} data-active={view === v ? "" : undefined} onClick={() => switchTo(v)}>
+              {v === "pages" ? "Pages" : v === "components" ? "Components" : "Motion"}
             </button>
           ))}
-        </section>
-      ))}
-    </div>
-  );
-}
-
-function ComponentsPanel() {
-  const page = useStudio((s) => s.page);
-  const set = useStudio((s) => s.set);
-  const [q, setQ] = useState("");
-  const list = COMPONENTS.filter((c) => (!q || `${c.label} ${c.type} ${c.description}`.toLowerCase().includes(q.toLowerCase())));
-  return (
-    <div className="st-panel-body">
-      <div className="st-panel-intro">
-        <h2>Components</h2>
-        <p>Check and edit each building block on its own: every variant, size, state and its motion. Pick one to open it.</p>
-        <label className="st-search">
-          <Icon name="search" />
-          <input placeholder="Find a component…" aria-label="Find a component" value={q} onChange={(e) => setQ(e.target.value)} />
-        </label>
-        <button type="button" className="st-btn st-btn-ghost" data-active={page === COMPONENTS_PATH ? "" : undefined} onClick={() => set({ page: COMPONENTS_PATH, instances: [] })}>
-          <Icon name="grid" /> See them all as cards
-        </button>
+        </div>
       </div>
-      {CATS.map((g) => {
-        const items = list.filter((c) => c.category === g.id);
-        if (!items.length) return null;
-        return (
-          <section key={g.id} className="st-sec st-sec-list">
-            <h4 className="st-list-title">{g.label}</h4>
-            {items.map((c) => {
-              const path = `${COMPONENTS_PATH}/${c.type}`;
-              const v = c.variants.length || 1;
+      <div className="st-nav-scroll">
+        {view === "pages"
+          ? (["Landing", "Dashboard", "Labs"] as const).map((g) => (
+              <section key={g} className="st-nav-group">
+                <h4>{g === "Labs" ? "Tools" : g === "Landing" ? "Website" : "App"}</h4>
+                {PREVIEW_PAGES.filter((p) => p.group === g).map((p) => (
+                  <NavRow key={p.path} icon={p.icon} label={p.title} active={page === p.path} onClick={() => go(p.path)} />
+                ))}
+              </section>
+            ))
+          : null}
+        {view === "components" ? (
+          <>
+            <label className="st-nav-search">
+              <Icon name="search" />
+              <input placeholder="Find a component" aria-label="Find a component" value={q} onChange={(e) => setQ(e.target.value)} />
+            </label>
+            <section className="st-nav-group">
+              <NavRow icon="grid" label="All components" active={page === COMPONENTS_PATH} onClick={() => go(COMPONENTS_PATH)} />
+            </section>
+            {CATS.map((g) => {
+              const items = comps.filter((c) => c.category === g.id);
+              if (!items.length) return null;
               return (
-                <button key={c.type} type="button" className="st-item" data-active={page === path ? "" : undefined} onClick={() => set({ page: path, instances: [] })}>
-                  <span className="st-item-main">
-                    <b>{c.label}</b>
-                    <small>
-                      {v} variant{v === 1 ? "" : "s"}
-                      {c.sizes.length ? ` · ${c.sizes.length} size${c.sizes.length === 1 ? "" : "s"}` : ""}
-                      {c.states.length ? ` · ${c.states.length} state${c.states.length === 1 ? "" : "s"}` : ""}
-                    </small>
-                  </span>
-                </button>
+                <section key={g.id} className="st-nav-group">
+                  <h4>{g.label}</h4>
+                  {items.map((c) => (
+                    <NavRow key={c.type} label={c.label} active={page === `${COMPONENTS_PATH}/${c.type}`} onClick={() => go(`${COMPONENTS_PATH}/${c.type}`)} count={edits[c.type]} />
+                  ))}
+                </section>
               );
             })}
+            {!comps.length ? <p className="st-empty">No component matches “{q}”.</p> : null}
+          </>
+        ) : null}
+        {view === "motion" ? (
+          <section className="st-nav-group">
+            <h4>Kinds of motion</h4>
+            {MOTION_TABS.map((t) => (
+              <NavRow key={t.id} icon={MOTION_ICONS[t.id] ?? "zap"} label={t.label} active={page.startsWith(`${MOTION_PATH}/${t.id}`)} onClick={() => set({ page: `${MOTION_PATH}/${t.id}`, instances: [], panel: "motion", panelOpen: true })} />
+            ))}
           </section>
-        );
-      })}
-      {!list.length ? <p className="st-empty">No component matches “{q}”.</p> : null}
-    </div>
+        ) : null}
+      </div>
+      <div className="st-nav-foot">
+        <span className="st-nav-foot-dot" />
+        {COMPONENTS.length} components · {PREVIEW_PAGES.length} pages
+      </div>
+    </aside>
   );
 }
 
-function PanelHost({ width, setWidth }: { width: number; setWidth: (w: number) => void }) {
+/* ---------------- right: properties ---------------- */
+
+const TABS: Array<{ id: Panel; label: string; hint: string }> = [
+  { id: "style", label: "Style", hint: "Colours, type, corners, depth, motion feel" },
+  { id: "edit", label: "Edit", hint: "Click anything on the page and change it" },
+  { id: "motion", label: "Motion", hint: "Entrance, open & close, hover and press, loops" },
+  { id: "guide", label: "Guide", hint: "The rules your AI agents follow" },
+];
+
+function Properties({ width, setWidth }: { width: number; setWidth: (w: number) => void }) {
   const panel = useStudio((s) => s.panel);
   const open = useStudio((s) => s.panelOpen);
-  const ref = useRef<HTMLDivElement>(null);
+  const set = useStudio((s) => s.set);
+  const scope = useStudio((s) => s.scope);
+  const ref = useRef<HTMLElement>(null);
   const onDown = (e: React.PointerEvent) => {
     e.preventDefault();
     const startX = e.clientX;
     const start = ref.current?.getBoundingClientRect().width ?? width;
     document.body.dataset.resizing = "";
-    const move = (ev: PointerEvent) => setWidth(Math.round(Math.min(Math.max(280, start + ev.clientX - startX), Math.min(760, window.innerWidth * 0.6))));
+    const move = (ev: PointerEvent) => setWidth(Math.round(Math.min(Math.max(280, start - (ev.clientX - startX)), Math.min(680, window.innerWidth * 0.55))));
     const up = () => {
       delete document.body.dataset.resizing;
       window.removeEventListener("pointermove", move);
@@ -459,32 +490,51 @@ function PanelHost({ width, setWidth }: { width: number; setWidth: (w: number) =
   };
   if (!open) return null;
   return (
-    <aside className="st-panel" ref={ref} style={{ width }} aria-label={`${panel} panel`}>
-      <div className="st-panel-scroll" key={panel}>
-        {panel === "style" ? <StylePanel /> : panel === "edit" ? <EditPanel /> : panel === "motion" ? <MotionPanel /> : panel === "pages" ? <PagesPanel /> : panel === "components" ? <ComponentsPanel /> : panel === "guide" ? <GuidePanel /> : (
-          <div className="st-panel-body">
-            <div className="st-panel-intro">
-              <h2>{panel === "library" ? "Library" : panel === "export" ? "Export" : "History"}</h2>
-              <p>{panel === "library" ? "Save systems to disk, keep versions, compare and import." : panel === "export" ? "Hand your system to your AI agents with the Agent Kit, or take the raw formats." : "Every change you made. Click one to go back to just before it."}</p>
-            </div>
-            <div className="st-legacy">{panel === "library" ? <SystemsPanel /> : panel === "export" ? <ExportPanel /> : <HistoryPanel />}</div>
-          </div>
-        )}
-      </div>
+    <aside className="st-panel" ref={ref} style={{ width }} aria-label="Properties">
       <div
         className="st-resizer"
         role="separator"
         aria-orientation="vertical"
-        aria-label="Resize panel"
+        aria-label="Resize properties panel"
         aria-valuenow={width}
         tabIndex={0}
         onPointerDown={onDown}
-        onDoubleClick={() => setWidth(400)}
+        onDoubleClick={() => setWidth(340)}
         onKeyDown={(e) => {
-          if (e.key === "ArrowLeft") setWidth(Math.max(280, width - 24));
-          if (e.key === "ArrowRight") setWidth(Math.min(760, width + 24));
+          if (e.key === "ArrowLeft") setWidth(Math.min(680, width + 24));
+          if (e.key === "ArrowRight") setWidth(Math.max(280, width - 24));
         }}
       />
+      <div className="st-panel-head">
+        <div className="st-ptabs" role="tablist" aria-label="Properties">
+          {TABS.map((t) => (
+            <Tooltip key={t.id} content={t.hint} side="bottom">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={panel === t.id}
+                data-active={panel === t.id ? "" : undefined}
+                onClick={() => {
+                  set({ panel: t.id });
+                  // The Motion tab works with its live pages on the canvas.
+                  if (t.id === "motion" && !useStudio.getState().page.startsWith(MOTION_PATH)) set({ page: useStudio.getState().lastMotionPage, instances: [] });
+                }}
+              >
+                {t.label}
+                {t.id === "edit" && scope.component ? <i className="st-tab-dot" /> : null}
+              </button>
+            </Tooltip>
+          ))}
+        </div>
+        <Tooltip content="Hide panel">
+          <button type="button" className="st-icon st-icon-sm" aria-label="Hide properties panel" onClick={() => set({ panelOpen: false })}>
+            <Icon name="x" />
+          </button>
+        </Tooltip>
+      </div>
+      <div className="st-panel-scroll" key={panel} role="tabpanel">
+        {panel === "style" ? <StylePanel /> : panel === "edit" ? <EditPanel /> : panel === "motion" ? <MotionPanel /> : <GuidePanel />}
+      </div>
     </aside>
   );
 }
@@ -494,73 +544,95 @@ function PanelHost({ width, setWidth }: { width: number; setWidth: (w: number) =
 function CanvasDock() {
   const inspect = useStudio((s) => s.inspect);
   const scope = useStudio((s) => s.scope);
+  const panelOpen = useStudio((s) => s.panelOpen);
   const set = useStudio((s) => s.set);
   return (
     <div className="st-dock" role="toolbar" aria-label="Canvas tools">
-      <button type="button" className="st-dock-btn" data-active={inspect ? "" : undefined} aria-pressed={inspect} onClick={() => set({ inspect: !inspect, ...(inspect ? {} : { panel: "edit", panelOpen: true }) })} title="Select elements to edit (I)">
-        <Icon name="cursor" /> {inspect ? "Selecting" : "Select"}
-      </button>
-      <button type="button" className="st-dock-btn" data-active={!inspect ? "" : undefined} aria-pressed={!inspect} onClick={() => set({ inspect: false })} title="Use the page normally (Esc)">
-        <Icon name="eye" /> Interact
-      </button>
+      <Tooltip content="Select elements to edit" shortcut="I">
+        <button type="button" className="st-dock-btn" data-active={inspect ? "" : undefined} aria-pressed={inspect} aria-label="Select" onClick={() => set({ inspect: !inspect, ...(inspect ? {} : { panel: "edit", panelOpen: true }) })}>
+          <Icon name="cursor" />
+        </button>
+      </Tooltip>
+      <Tooltip content="Use the page normally" shortcut="Esc">
+        <button type="button" className="st-dock-btn" data-active={!inspect ? "" : undefined} aria-pressed={!inspect} aria-label="Interact" onClick={() => set({ inspect: false })}>
+          <Icon name="eye" />
+        </button>
+      </Tooltip>
       <span className="st-dock-sep" />
-      <button type="button" className="st-dock-btn" onClick={() => window.dispatchEvent(new Event("studio:replay"))} title="Replay entrance animations">
-        <Icon name="play" /> Replay
-      </button>
+      <Tooltip content="Replay entrance animations">
+        <button type="button" className="st-dock-btn" aria-label="Replay" onClick={() => window.dispatchEvent(new Event("studio:replay"))}>
+          <Icon name="refresh" />
+        </button>
+      </Tooltip>
+      {!panelOpen ? (
+        <Tooltip content="Show properties">
+          <button type="button" className="st-dock-btn" aria-label="Show properties" onClick={() => set({ panelOpen: true })}>
+            <Icon name="sliders" />
+          </button>
+        </Tooltip>
+      ) : null}
       {scope.component ? (
-        <span className="st-dock-chip" title="Currently editing">
-          Editing: <b>{describeScope(scope)}</b>
-        </span>
+        <>
+          <span className="st-dock-sep" />
+          <span className="st-dock-chip" title="Currently editing">
+            {describeScope(scope)}
+          </span>
+        </>
       ) : null}
     </div>
   );
 }
 
-/* ---------------- welcome ---------------- */
+/* ---------------- dialogs ---------------- */
 
-function Welcome({ open, setOpen }: { open: boolean; setOpen: (o: boolean) => void }) {
-  const commit = useStudio((s) => s.commit);
+const DIALOGS: Record<Exclude<StudioDialog, null>, { title: string; description: string }> = {
+  export: { title: "Export", description: "Hand your library to your AI agents with the Agent Kit, or take the raw formats." },
+  versions: { title: "Versions", description: "Your work saves automatically. Versions are snapshots you can compare and return to." },
+  history: { title: "History", description: "Every change in this session. Click one to go back to just before it." },
+};
+
+function StudioDialogs() {
+  const dialog = useStudio((s) => s.dialog);
   const set = useStudio((s) => s.set);
-  const close = () => {
-    localStorage.setItem(WELCOME_KEY, "1");
-    setOpen(false);
-  };
+  const d = dialog ? DIALOGS[dialog] : null;
   return (
-    <Dialog open={open} onOpenChange={(o) => (o ? setOpen(true) : close())}>
-      <DialogContent size="lg" title="Design your UI, visually" description="Pick a starting point. You can change everything afterwards — nothing here is permanent.">
-        <div className="st-welcome">
-          <ol className="st-steps">
-            <li>
-              <b>1 · Style</b>
-              <span>Choose brand colour, fonts, corners and motion.</span>
+    <Dialog open={!!dialog} onOpenChange={(o) => !o && set({ dialog: null })}>
+      {d ? (
+        <DialogContent size="lg" title={d.title} description={d.description}>
+          <div className="st-dialog-body st-legacy">{dialog === "export" ? <ExportPanel /> : dialog === "versions" ? <VersionsPanel /> : <HistoryPanel />}</div>
+        </DialogContent>
+      ) : null}
+    </Dialog>
+  );
+}
+
+function Tour({ open, setOpen }: { open: boolean; setOpen: (o: boolean) => void }) {
+  const steps: Array<{ icon: IconName; title: string; text: string }> = [
+    { icon: "layers", title: "Navigate on the left", text: "Switch between real Pages, every Component on its own, and the kinds of Motion." },
+    { icon: "cursor", title: "Click to edit", text: "Press I (or the arrow in the bottom toolbar), then click anything on the page to change just that." },
+    { icon: "sliders", title: "Properties on the right", text: "Style sets the whole look. Edit tunes what you clicked. Motion sets entrance, hover and loops." },
+    { icon: "upload", title: "Saved as you go", text: "Every change saves itself. Save a version (Ctrl S) to keep a snapshot, and Export when you're ready." },
+  ];
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogContent size="md" title="Your library is ready" description="Four things worth knowing:">
+        <ol className="st-tour">
+          {steps.map((s) => (
+            <li key={s.title}>
+              <span className="st-tour-icon">
+                <Icon name={s.icon} />
+              </span>
+              <span>
+                <b>{s.title}</b>
+                <small>{s.text}</small>
+              </span>
             </li>
-            <li>
-              <b>2 · Edit</b>
-              <span>Click any element in the preview to fine-tune it.</span>
-            </li>
-            <li>
-              <b>3 · Save &amp; export</b>
-              <span>Keep versions, export CSS, Tailwind or tokens.</span>
-            </li>
-          </ol>
-          <div className="st-welcome-grid">
-            {STARTERS.map((s) => (
-              <button
-                key={s.meta.id}
-                type="button"
-                className="st-starter st-starter-lg"
-                onClick={() => {
-                  commit(cloneSystem(s, { id: s.meta.id, name: s.meta.name }), `start from ${s.meta.name}`);
-                  set({ savedId: null, panel: "style", panelOpen: true });
-                  close();
-                }}
-              >
-                <SystemThumb system={s} />
-                <span className="st-tile-label">{s.meta.name}</span>
-                <span className="st-tile-hint">{s.meta.description}</span>
-              </button>
-            ))}
-          </div>
+          ))}
+        </ol>
+        <div className="ws-form-actions">
+          <button type="button" className="st-btn st-btn-primary" onClick={() => setOpen(false)}>
+            Start designing
+          </button>
         </div>
       </DialogContent>
     </Dialog>
@@ -570,6 +642,7 @@ function Welcome({ open, setOpen }: { open: boolean; setOpen: (o: boolean) => vo
 /* ---------------- keyboard + palette ---------------- */
 
 function Shortcuts({ openPalette }: { openPalette: () => void }) {
+  const toast = useToast();
   useCommandShortcut(openPalette);
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
@@ -586,83 +659,110 @@ function Shortcuts({ openPalette }: { openPalette: () => void }) {
         st.redo();
       } else if (mod && e.key.toLowerCase() === "s") {
         e.preventDefault();
-        void saveCurrent();
+        saveCurrent().then(
+          () => toast({ title: "Version saved", variant: "success" }),
+          (err) => toast({ title: "Save failed", description: (err as Error).message, variant: "danger" }),
+        );
+      } else if (mod && e.key === "\\") {
+        e.preventDefault();
+        st.set({ navOpen: !st.navOpen, panelOpen: !st.navOpen });
       } else if (!typing && !mod && e.key.toLowerCase() === "i") st.set({ inspect: !st.inspect, ...(st.inspect ? {} : { panel: "edit" as const, panelOpen: true }) });
       else if (e.key === "Escape" && st.inspect) st.set({ inspect: false });
     };
     window.addEventListener("keydown", on);
     return () => window.removeEventListener("keydown", on);
-  }, []);
+  }, [toast]);
   return null;
 }
 
 function Palette({ open, setOpen }: { open: boolean; setOpen: (o: boolean) => void }) {
+  const router = useRouter();
   const items = useMemo<CommandItem[]>(() => {
     const st = () => useStudio.getState();
     const go = (panel: Panel) => st().set({ panel, panelOpen: true });
     return [
-      { id: "save", group: "System", label: "Save system", icon: "download", shortcut: ["Ctrl", "S"], onSelect: () => void saveCurrent() },
-      { id: "undo", group: "System", label: "Undo", icon: "arrow-left", onSelect: () => st().undo() },
-      { id: "redo", group: "System", label: "Redo", icon: "arrow-right", onSelect: () => st().redo() },
-      { id: "style", group: "Go to", label: "Style: colours, fonts, corners…", icon: "palette", onSelect: () => go("style") },
-      { id: "edit", group: "Go to", label: "Edit components", icon: "cursor", onSelect: () => go("edit") },
-      { id: "components", group: "Go to", label: "Components: every part, one at a time", icon: "grid", onSelect: () => { go("components"); st().set({ page: "/preview/components", instances: [] }); } },
-      { id: "motion", group: "Go to", label: "Motion: entrance, open & close, hover, loops", icon: "zap", onSelect: () => st().set({ panel: "motion", panelOpen: true, page: st().lastMotionPage, instances: [] }) },
-      { id: "guide", group: "Go to", label: "Guide: rules for AI agents", icon: "wand", onSelect: () => go("guide") },
-      { id: "export", group: "Go to", label: "Export / Agent Kit…", icon: "upload", onSelect: () => go("export") },
-      { id: "systems", group: "Go to", label: "Library: saved systems & versions", icon: "layers", onSelect: () => go("library") },
-      { id: "history", group: "Go to", label: "History", icon: "clock", onSelect: () => go("history") },
-      { id: "advanced", group: "Go to", label: "Advanced inspector (full cascade)", icon: "sliders", onSelect: () => st().set({ panel: "edit", panelOpen: true, advanced: true }) },
-      { id: "copy", group: "System", label: "Copy styles from current selection", icon: "copy", onSelect: () => st().copyScope() },
-      { id: "paste", group: "System", label: "Paste styles into current selection", icon: "download", onSelect: () => st().pasteScope() },
-      { id: "reset", group: "System", label: "Reset current selection", icon: "refresh", onSelect: () => st().resetScope() },
-      ...STARTERS.map((s) => ({ id: `start-${s.meta.id}`, group: "Start from", label: s.meta.name, hint: s.meta.tags?.join(" · "), icon: "palette" as const, onSelect: () => st().commit(cloneSystem(s, { id: s.meta.id, name: s.meta.name }), `start from ${s.meta.name}`) })),
-      ...COMPONENTS.map((c) => ({ id: `c-${c.type}`, group: "Edit component", label: c.label, hint: c.category, icon: "box" as const, keywords: [c.type], onSelect: () => (st().setScope({ component: c.type }), go("edit")) })),
+      { id: "save", group: "Library", label: "Save version", icon: "bookmark", shortcut: ["Ctrl", "S"], onSelect: () => void saveCurrent() },
+      { id: "versions", group: "Library", label: "Versions & compare…", icon: "git-branch", onSelect: () => st().set({ dialog: "versions" }) },
+      { id: "export", group: "Library", label: "Export / Agent Kit…", icon: "upload", onSelect: () => st().set({ dialog: "export" }) },
+      { id: "history", group: "Library", label: "History…", icon: "clock", onSelect: () => st().set({ dialog: "history" }) },
+      { id: "libraries", group: "Library", label: "Back to libraries", icon: "arrow-left", onSelect: () => router.push("/studio") },
+      { id: "undo", group: "Library", label: "Undo", icon: "arrow-left", onSelect: () => st().undo() },
+      { id: "redo", group: "Library", label: "Redo", icon: "arrow-right", onSelect: () => st().redo() },
+      { id: "style", group: "Panel", label: "Style: colours, fonts, corners…", icon: "palette", onSelect: () => go("style") },
+      { id: "edit", group: "Panel", label: "Edit components", icon: "cursor", onSelect: () => go("edit") },
+      { id: "motion", group: "Panel", label: "Motion: entrance, open & close, hover, loops", icon: "zap", onSelect: () => st().set({ panel: "motion", panelOpen: true, page: st().lastMotionPage, instances: [] }) },
+      { id: "guide", group: "Panel", label: "Guide: rules for AI agents", icon: "wand", onSelect: () => go("guide") },
+      { id: "advanced", group: "Panel", label: "Advanced inspector (full cascade)", icon: "sliders", onSelect: () => st().set({ panel: "edit", panelOpen: true, advanced: true }) },
+      { id: "copy", group: "Library", label: "Copy styles from current selection", icon: "copy", onSelect: () => st().copyScope() },
+      { id: "paste", group: "Library", label: "Paste styles into current selection", icon: "download", onSelect: () => st().pasteScope() },
+      { id: "reset", group: "Library", label: "Reset current selection", icon: "refresh", onSelect: () => st().resetScope() },
+      ...STARTERS.map((s) => ({ id: `start-${s.meta.id}`, group: "Restyle from", label: s.meta.name, hint: s.meta.tags?.join(" · "), icon: "palette" as const, onSelect: () => st().commit(restyleFrom(st().system, s), `restyle from ${s.meta.name}`) })),
+      ...COMPONENTS.map((c) => ({ id: `c-${c.type}`, group: "Component", label: c.label, hint: c.category, icon: "box" as const, keywords: [c.type], onSelect: () => st().set({ page: `${COMPONENTS_PATH}/${c.type}`, instances: [] }) })),
       ...PREVIEW_PAGES.map((p) => ({ id: `p-${p.path}`, group: "Page", label: p.title, hint: p.group, icon: p.icon, onSelect: () => st().set({ page: p.path, instances: [] }) })),
       { id: "inspect", group: "Canvas", label: "Toggle select mode", icon: "cursor", shortcut: ["I"], onSelect: () => st().set({ inspect: !st().inspect }) },
-      { id: "compare", group: "Canvas", label: "Toggle before / after", icon: "layout", onSelect: () => st().set({ compare: !st().compare }) },
+      { id: "compare", group: "Canvas", label: "Toggle before / after", icon: "git-branch", onSelect: () => st().set({ compare: !st().compare }) },
       { id: "dark", group: "Canvas", label: "Toggle light / dark", icon: "moon", onSelect: () => st().set({ mode: st().mode === "dark" ? "light" : "dark" }) },
+      { id: "panels", group: "Canvas", label: "Toggle both side panels", icon: "layout", shortcut: ["Ctrl", "\\"], onSelect: () => st().set({ navOpen: !st().navOpen, panelOpen: !st().navOpen }) },
       ...(Object.keys(DEVICES) as Device[]).map((d) => ({ id: `d-${d}`, group: "Canvas", label: `Device: ${DEVICES[d].label}`, icon: "layout" as const, onSelect: () => st().set({ device: d }) })),
       { id: "replay", group: "Canvas", label: "Replay animations", icon: "play", onSelect: () => window.dispatchEvent(new Event("studio:replay")) },
     ];
-  }, []);
+  }, [router]);
   return <CommandPalette open={open} onOpenChange={setOpen} items={items} placeholder="Search actions, components, pages…" label="Studio commands" />;
 }
 
 /* ---------------- shell ---------------- */
 
-export function Studio() {
+function Missing({ id }: { id: string }) {
+  return (
+    <div className="st-missing">
+      <Logo size={32} />
+      <h1>No library called “{id}”</h1>
+      <p>It may have been deleted or renamed on disk.</p>
+      <NextLink href="/studio" className="st-btn st-btn-primary">
+        Back to libraries
+      </NextLink>
+    </div>
+  );
+}
+
+function StudioInner({ id }: { id: string }) {
   const [palette, setPalette] = useState(false);
-  const [welcome, setWelcome] = useState(false);
+  const [tour, setTour] = useState(false);
   const ui = useUiPrefs();
-  const firstRun = useCallback(() => setWelcome(true), []);
-  usePersistence(firstRun);
-  // The Studio's chrome runs its own fixed system.
+  const state = useLibrary(id);
+  const navOpen = useStudio((s) => s.navOpen);
+
   // One theme for everything: the Studio's own interface and the page being designed switch together.
   useEffect(() => {
     applySystem(STUDIO_SYSTEM);
-    let initial: "light" | "dark" = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-    try {
-      const p = JSON.parse(localStorage.getItem(UI_KEY) ?? "{}");
-      if (p.mode === "light" || p.mode === "dark") initial = p.mode;
-    } catch {
-      /* ignore */
-    }
+    const initial = initialMode();
     useStudio.setState({ mode: initial });
     applyMode(initial, false);
     return useStudio.subscribe((s, prev) => {
       if (s.mode === prev.mode) return;
       applyMode(s.mode, false);
-      try {
-        const cur = JSON.parse(localStorage.getItem(UI_KEY) ?? "{}");
-        localStorage.setItem(UI_KEY, JSON.stringify({ ...cur, mode: s.mode }));
-      } catch {
-        /* ignore */
-      }
+      writeUiPrefs({ mode: s.mode });
     });
   }, []);
-  // Pages | Components: remember where each view was, and opening one component
-  // (Canvas View) focuses the Edit panel on it.
+
+  // Fresh from the setup wizard: show the quick tour once.
+  useEffect(() => {
+    if (state !== "ready") return;
+    // A sessionStorage flag, not a ?welcome query: rewriting the URL afterwards makes Next
+    // re-request the route and reload the canvas.
+    const key = `normy:welcome:${id}`;
+    let fresh = false;
+    try {
+      fresh = sessionStorage.getItem(key) === "1";
+      sessionStorage.removeItem(key);
+    } catch {
+      /* storage unavailable */
+    }
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- open the tour once after setup
+    if (fresh) setTour(true);
+  }, [state, id]);
+
+  // Pages | Components | Motion: remember where each view was; opening one component focuses Edit on it.
   useEffect(
     () =>
       useStudio.subscribe((s, prev) => {
@@ -679,22 +779,31 @@ export function Studio() {
       }),
     [],
   );
+
+  if (state === "missing") return <Missing id={id} />;
   return (
-    <Toaster>
-      <div className="st-shell">
-        <TopBar onPalette={() => setPalette(true)} onHelp={() => setWelcome(true)} ui={ui} />
-        <div className="st-body">
-          <Rail ui={ui} />
-          <PanelHost width={ui.width} setWidth={ui.setWidth} />
-          <main className="st-center" aria-label="Canvas">
-            <Canvas />
-            <CanvasDock />
-          </main>
-        </div>
+    <div className="st-shell" aria-busy={state === "loading"} data-nav={navOpen ? "" : undefined}>
+      <TopBar onPalette={() => setPalette(true)} onHelp={() => setTour(true)} ui={ui} />
+      <div className="st-body">
+        {navOpen ? <Navigator /> : null}
+        <main className="st-center" aria-label="Canvas">
+          {state === "ready" ? <Canvas /> : <div className="st-stage st-loading">Opening library…</div>}
+          <CanvasDock />
+        </main>
+        <Properties width={ui.width} setWidth={ui.setWidth} />
       </div>
       <Shortcuts openPalette={() => setPalette((v) => !v)} />
       <Palette open={palette} setOpen={setPalette} />
-      <Welcome open={welcome} setOpen={setWelcome} />
+      <StudioDialogs />
+      <Tour open={tour} setOpen={setTour} />
+    </div>
+  );
+}
+
+export function Studio({ id }: { id: string }) {
+  return (
+    <Toaster>
+      <StudioInner key={id} id={id} />
     </Toaster>
   );
 }

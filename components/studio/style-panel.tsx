@@ -3,10 +3,10 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Icon } from "@/components/normy/icon";
 import { GROUPS, TOKENS } from "@/engine/registry";
-import { cloneSystem } from "@/engine/system";
 import { STARTERS } from "@/engine/systems";
 import type { GroupId } from "@/engine/types";
 import { matchSearch, TokenRow } from "./inspector";
+import { restyleFrom } from "./libraries";
 import { useStudio } from "./store";
 import { SystemThumb, tokenOf } from "./system-thumb";
 import {
@@ -144,11 +144,10 @@ function BrandColor() {
 function Starters() {
   const system = useStudio((s) => s.system);
   const commit = useStudio((s) => s.commit);
-  const set = useStudio((s) => s.set);
   return (
     <div className="st-starters">
       {STARTERS.map((s) => {
-        const on = system.meta.id === s.meta.id || system.meta.basedOn === s.meta.id;
+        const on = system.meta.basedOn === s.meta.id;
         return (
           <button
             key={s.meta.id}
@@ -156,8 +155,7 @@ function Starters() {
             className="st-starter"
             data-active={on ? "" : undefined}
             onClick={() => {
-              commit(cloneSystem(s, { id: s.meta.id, name: s.meta.name }), `start from ${s.meta.name}`);
-              set({ savedId: null });
+              commit(restyleFrom(useStudio.getState().system, s), `restyle from ${s.meta.name}`);
             }}
             title={s.meta.description}
           >
@@ -190,7 +188,7 @@ export function StylePanel() {
         </section>
       ) : (
         <>
-          <Section title="Start from" hint="A complete look to build on. Your edits stay undoable.">
+          <Section title="Restyle from a starter" hint="Swaps the whole look; your library's name and guide stay. Ctrl Z undoes it.">
             <Starters />
           </Section>
           <Section title="Brand colour" hint="Your primary colour." group="color">

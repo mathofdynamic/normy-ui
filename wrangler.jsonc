@@ -1,0 +1,21 @@
+// Cloudflare Workers config for the online build (pnpm cf:deploy). Local dev doesn't use it.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "normy",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "services": [
+    // Lets the worker call itself (OpenNext uses it for some caching paths).
+    { "binding": "WORKER_SELF_REFERENCE", "service": "normy" }
+  ],
+  // Saved libraries live here online (lib/storage.ts). Tables are created on first use.
+  "d1_databases": [
+    { "binding": "DB", "database_name": "normy", "database_id": "bcd4d60c-dd22-4158-ae03-305f3caf60db" }
+  ],
+  "observability": { "enabled": true }
+}

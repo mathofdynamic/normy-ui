@@ -56,3 +56,8 @@ next-env.d.ts
 /screenshots/kit/kit.zip
 /normy-audit/
 /screenshots/film/
+
+# Cloudflare build output (pnpm cf:build)
+/.open-next/
+/.wrangler/
+/public/_normy/

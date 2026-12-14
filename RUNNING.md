@@ -108,7 +108,25 @@ This one starts and stops its own temporary server on port 3100, so it doesn't n
 pnpm e2e
 ```
 
-## 6. Agent Kit into another project
+## 6. Online version (Cloudflare)
+
+Live test build: **https://normy.mathofdynamic2.workers.dev** (a Cloudflare Worker, built with OpenNext).
+Online, libraries are saved in the Cloudflare D1 database `normy` instead of `design-systems/`.
+Anyone with the link can create and delete libraries there, so treat it as a shared test space.
+
+To publish a new version, make an API token (Cloudflare → My Profile → API Tokens → "Edit Cloudflare
+Workers" template, plus Account → D1 → Edit), then:
+
+```bash
+export CLOUDFLARE_API_TOKEN=<token>  CLOUDFLARE_ACCOUNT_ID=<account id>
+pnpm cf:deploy         # bundles the kit sources, builds with OpenNext, uploads
+pnpm cf:preview        # or: run the built worker locally in Cloudflare's runtime first
+```
+
+From some networks `*.workers.dev` is throttled or blocked (from the laptop it downloaded at a few
+hundred bytes per second while other Cloudflare sites were fast). A custom domain on Cloudflare avoids that.
+
+## 7. Agent Kit into another project
 
 ```bash
 pnpm kit <saved-system-id | starter-id | system.json> <path/to/project>

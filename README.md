@@ -25,6 +25,7 @@ a five-step setup (name and purpose, look, colour, type and shape, depth and mot
 preview, so every library starts already looking finished. Each library opens in the editor at
 `/studio/<id>`.
 Step-by-step setup, production build, tests and troubleshooting: [RUNNING.md](RUNNING.md).
+Online test build: https://normy.mathofdynamic2.workers.dev (see RUNNING.md → Online version).
 
 ## How you work in the Studio
 

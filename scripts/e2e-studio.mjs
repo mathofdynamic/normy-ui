@@ -1,17 +1,19 @@
 // End-to-end check of the Studio: libraries workspace → setup wizard → editor → versions → export.
 // Run via: bash scripts/with-server.sh node scripts/e2e-studio.mjs   (or URL=http://localhost:3001 node scripts/e2e-studio.mjs)
-import { existsSync, readdirSync, rmSync } from "node:fs";
 import { launch } from "./launch-browser.mjs";
-import { waitForCanvas } from "./open-library.mjs";
+import { deleteLibrary, waitForCanvas } from "./open-library.mjs";
 
 const BASE = process.env.URL ?? "http://localhost:3100";
 const ID = "e2e-test";
+// Checks go through the API, so they work with any storage (files locally, D1 on Cloudflare).
+const saved = async () => (await fetch(`${BASE}/api/systems/${ID}`)).ok;
+const versionCount = async () => ((await (await fetch(`${BASE}/api/systems/${ID}/versions`)).json()).versions ?? []).length;
 const ok = (cond, msg) => {
   console.log(`${cond ? "PASS" : "FAIL"}  ${msg}`);
   if (!cond) process.exitCode = 1;
 };
 
-rmSync(`design-systems/${ID}`, { recursive: true, force: true });
+await deleteLibrary(BASE, ID);
 const b = await launch();
 const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } });
 await ctx.addInitScript(() => {
@@ -52,7 +54,7 @@ await p.getByRole("button", { name: /Continue/ }).click();
 await p.getByRole("button", { name: /Continue/ }).click();
 await p.getByRole("button", { name: /Create library/ }).click();
 await p.waitForURL(new RegExp(`/studio/${ID}`), { timeout: 240000 });
-ok(existsSync(`design-systems/${ID}/system.json`), "Create library wrote design-systems/e2e-test/system.json");
+ok(await saved(), "Create library saved e2e-test");
 
 // 2. Editor opens with the quick tour; navigator left, properties right
 await p.waitForSelector("iframe[title='Live canvas']", { timeout: 120000 });
@@ -122,10 +124,10 @@ ok(/jetbrains|mono/i.test(font), `starter applied to canvas (h1 font=${font.slic
 ok((await p.getByLabel("Library name").inputValue()) === "E2E Test", "restyle kept the library name");
 
 // 8. Save version (Ctrl S) → snapshot on disk
-const vBefore = readdirSync(`design-systems/${ID}/versions`).length;
+const vBefore = await versionCount();
 await p.keyboard.press("Control+s");
-for (let i = 0; i < 20 && readdirSync(`design-systems/${ID}/versions`).length === vBefore; i++) await p.waitForTimeout(300);
-ok(readdirSync(`design-systems/${ID}/versions`).length > vBefore, "Ctrl S saved a version");
+for (let i = 0; i < 20 && (await versionCount()) === vBefore; i++) await p.waitForTimeout(300);
+ok((await versionCount()) > vBefore, "Ctrl S saved a version");
 
 // 9. Themed menus: main menu opens, Export dialog shows the Agent Kit + CSS
 await p.getByRole("button", { name: "Main menu" }).click();
@@ -146,4 +148,4 @@ ok(await p.locator(".ws-card", { hasText: "E2E Test" }).first().isVisible(), "wo
 
 ok(errors.length === 0, `no page errors (${errors.slice(0, 2).join(" | ")})`);
 await b.close();
-rmSync(`design-systems/${ID}`, { recursive: true, force: true });
+await deleteLibrary(BASE, ID);

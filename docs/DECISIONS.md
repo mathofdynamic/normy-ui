@@ -234,3 +234,10 @@ interface was tiny, and nothing could be resized. These decisions answer that re
     the next open.
 58. **Restyle keeps identity.** Applying a starter inside a library swaps tokens, rules and components
     but keeps the library's name, id and guide, and records `basedOn`. Ctrl Z undoes it.
+59. **Online build on Cloudflare Workers, not Pages.** Pages' Next.js adapter (next-on-pages) is
+    deprecated and doesn't support Next 16; Cloudflare's supported path is OpenNext on Workers.
+    Libraries are stored in D1 there (strongly consistent, unlike KV, so autosave-then-reload is safe);
+    `lib/storage.ts` picks D1 when the `DB` binding exists and the disk otherwise. The Agent Kit's
+    source files are bundled into a static asset at build time, because a Worker has no project folder.
+    The Cloudflare build uses webpack: Turbopack couldn't resolve its Google Fonts loader on the laptop.
+

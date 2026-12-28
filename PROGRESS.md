@@ -110,6 +110,14 @@ review of those screenshots.
 - [x] e2e 19/19, components-check 10/10, motion-check 17/17, kit UI pass, flash 10/10
 - [x] Fixed: the canvas reloaded once after setup (the ?welcome query rewrite); the tour flag now lives in sessionStorage
 
+## M-o Landing redesign (2026-12-28)
+- [x] Hero: live product screen re-skins through all nine looks; pick, pause, apply to the site
+- [x] "Your agents stop guessing": three agents, without and with the kit, loops until touched
+- [x] Three looping how-it-works cells, a live essentials panel, looks gallery, 20 test pages, closing panel
+- [x] Frame rails with section dots, light from above, light/dark toggle, back to top
+- [x] Fixed: `<button>` Normy Buttons ignored their size's font size (global reset specificity)
+- [x] Shots in screenshots/landing at 390/768/1440, light and dark; tsc and eslint clean
+
 ## Log
 - 2026-11-18: engine + 62 components render from data (smoke test light/dark OK, no console errors). Notes:
   hydration-safe motion runtime (no DOM attribute bookkeeping); stateful parts; overlay roots are display:contents wrappers.

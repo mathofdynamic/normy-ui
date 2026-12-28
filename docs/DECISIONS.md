@@ -241,3 +241,13 @@ interface was tiny, and nothing could be resized. These decisions answer that re
     source files are bundled into a static asset at build time, because a Worker has no project folder.
     The Cloudflare build uses webpack: Turbopack couldn't resolve its Google Fonts loader on the laptop.
 
+60. **The landing performs the product.** The hero is one product screen built from real Normy
+    components that re-skins itself through every starter look (a soft wipe, 4.2 s each, hover pauses,
+    a chip pins one, "Use on this site" applies it). Looks are scoped by setting each starter's
+    compiled tokens on `.lp-look[data-look]` (built on the server in `components/site/looks.ts`), so
+    only tokens change inside the stage; component rules stay the page's. The rest of the page is
+    styled only with `--n-*` tokens, so "Try it here" re-skins the landing too. Sections follow the
+    owner's design guide: one idea, one use and one motion each (entrance, interaction, loop).
+61. **Resets stay at zero specificity.** `button { font: inherit }` outranked the engine's `:where()`
+    size rules, so every `<button>` Normy Button ignored its size's font size while link buttons kept
+    it. The reset in `app/globals.css` and in the kit's `base.css` is now `:where(button, …)`.

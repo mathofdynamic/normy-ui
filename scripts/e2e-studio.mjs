@@ -58,7 +58,7 @@ ok(await saved(), "Create library saved e2e-test");
 
 // 2. Editor opens with the quick tour; navigator left, properties right
 await p.waitForSelector("iframe[title='Live canvas']", { timeout: 120000 });
-await p.waitForTimeout(2500);
+await p.getByRole("dialog").first().waitFor({ timeout: 90000 }).catch(() => {});
 ok((await p.getByRole("dialog").count()) > 0, "quick tour shown after setup");
 await p.keyboard.press("Escape");
 await p.waitForTimeout(300);

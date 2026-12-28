@@ -12,9 +12,7 @@ svg,
 video {
   max-width: 100%;
 }
-button,
-input,
-select,
-textarea {
+/* :where keeps this at zero specificity so component size rules still win. */
+:where(button, input, select, textarea) {
   font: inherit;
 }

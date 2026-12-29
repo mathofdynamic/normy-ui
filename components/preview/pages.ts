@@ -3,13 +3,18 @@ import type { IconName } from "@/components/normy/icon";
 export interface PreviewPage {
   path: string;
   title: string;
-  group: "Landing" | "Dashboard" | "Labs";
+  group: "Sites" | "Landing" | "Dashboard" | "Labs";
   icon: IconName;
   description: string;
 }
 
 /** Every preview page — the Studio, hub, Analyzer and screenshot scripts read this list. */
 export const PREVIEW_PAGES: PreviewPage[] = [
+  { path: "/preview/sites/shop", title: "Shop home", group: "Sites", icon: "bag", description: "Marketplace home: deals, categories and product rails. Add ?lang=fa for Persian." },
+  { path: "/preview/sites/restaurant", title: "Restaurant", group: "Sites", icon: "utensils", description: "Restaurant home: menu, ordering, branches and booking. Add ?lang=fa for Persian." },
+  { path: "/preview/sites/travel", title: "Travel", group: "Sites", icon: "plane", description: "Travel home: search, stays, tours and destinations. Add ?lang=fa for Persian." },
+  { path: "/preview/sites/clinic", title: "Clinic", group: "Sites", icon: "stethoscope", description: "Clinic home: services, doctors and booking. Add ?lang=fa for Persian." },
+  { path: "/preview/sites/fintech", title: "Finance", group: "Sites", icon: "wallet", description: "Finance home: transfer calculator, rates and plans. Add ?lang=fa for Persian." },
   { path: "/preview/saas", title: "SaaS home", group: "Landing", icon: "rocket", description: "Marketing home with hero, logos, features, testimonials and CTA." },
   { path: "/preview/pricing", title: "Pricing", group: "Landing", icon: "tag", description: "Plans, comparison table and FAQ." },
   { path: "/preview/blog", title: "Blog", group: "Landing", icon: "file", description: "Article index with featured post and categories." },

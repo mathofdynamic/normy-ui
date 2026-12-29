@@ -10,6 +10,7 @@ export function createSystem(meta: Partial<DesignSystem["meta"]> & { id: string;
     meta: { createdAt: now, updatedAt: now, ...meta },
     tokens: rest.tokens ?? {},
     dark: rest.dark ?? {},
+    ...(rest.fa ? { fa: rest.fa } : {}),
     rules: (rest.rules ?? []).map((r) => ({ ...r, id: r.id || scopeKey(r.scope), scope: normalizeScope(r.scope) })),
     components: rest.components ?? {},
     ...(rest.guide ? { guide: rest.guide } : {}),

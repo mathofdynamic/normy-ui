@@ -172,7 +172,19 @@ function tokenBlock(system: DesignSystem): string {
   }
   for (const [k, v] of RADIUS_SCALE) light.push(`--n-radius-${k}:${v}`);
   for (const n of SPACE_STEPS) light.push(`--n-space-${spaceId(n)}:calc(var(--n-space-unit) * ${n} * var(--n-space-density))`);
-  return `:root{${light.join(";")}}\n:root.dark{color-scheme:dark;${dark.join(";")}}\n:root:not(.dark){color-scheme:light}\n`;
+  // Persian overrides (optional): registered tokens by id, or raw `--x` custom properties.
+  const fa: string[] = [];
+  for (const [id, v] of Object.entries(system.fa ?? {})) {
+    if (id.startsWith("--")) {
+      if (v !== null && v !== "") fa.push(`${id}:${v}`);
+      continue;
+    }
+    const def = TOKENS.find((t) => t.id === id);
+    const css = def?.cssVar ? valueToCss(def, v, false) : null;
+    if (def?.cssVar && css !== null) fa.push(`${def.cssVar}:${css}`);
+  }
+  const faBlock = fa.length ? `:root:lang(fa){${fa.join(";")}}\n` : "";
+  return `:root{${light.join(";")}}\n:root.dark{color-scheme:dark;${dark.join(";")}}\n:root:not(.dark){color-scheme:light}\n${faBlock}`;
 }
 
 /* ---------------- selectors ---------------- */

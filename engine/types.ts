@@ -122,6 +122,8 @@ export interface DesignSystem {
   tokens: Props;
   /** Dark-mode token overrides. */
   dark: Props;
+  /** Optional Persian (:lang(fa)) token overrides, e.g. no tracking and looser leading. `--x` keys are emitted as-is. */
+  fa?: Props;
   rules: Rule[];
   components: Record<string, ComponentConfig>;
   /** How agents must design with this system (exported into the Agent Kit). */

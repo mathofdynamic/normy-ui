@@ -7,7 +7,7 @@ import { agentsBlock, kitInfo, reviewLogMd, skillMd } from "@/engine/kit/docs";
 import { guideOf, enabledPacks } from "@/engine/guide";
 import { EXPORT_FORMATS, exportSystem, type ExportFormat } from "@/engine/export";
 import { parseSystem } from "@/engine/system";
-import { STARTERS } from "@/engine/systems";
+import { READY_STYLES as STARTERS } from "@/engine/systems";
 import type { DesignSystem } from "@/engine/types";
 import { downloadJson, saveVersion } from "./libraries";
 import { Pick } from "./menu";

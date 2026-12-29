@@ -118,6 +118,14 @@ review of those screenshots.
 - [x] Fixed: `<button>` Normy Buttons ignored their size's font size (global reset specificity)
 - [x] Shots in screenshots/landing at 390/768/1440, light and dark; tsc and eslint clean
 
+## M-p Presets from the design skills, setup by kind of website (2026-12-29)
+- [x] 11 presets converted from the design skills (engine/systems/presets): Bazaar, Harvest, Wander, Care, Ledger, Blueprint, Bevel, Noir, Nightglass, Showroom, Paper
+- [ ] Figure (warp-design) and Kinetic (lusion-design): still placeholders, hidden from setup
+- [x] Five sample sites in English and Persian: /preview/sites/{shop,restaurant,travel,clinic,fintech}, `?lang=fa`
+- [x] Setup: kind of website (+ language) → style with live preview on that site → use it, or fine-tune
+- [x] `?style=<id>&mode=dark` on any preview page; `fa` token overrides; 9 more fonts incl. Vazirmatn
+- [x] Reference vs Normy shots in screenshots/presets/<id>; e2e 20/20, flash and components checks ok
+
 ## Log
 - 2026-11-18: engine + 62 components render from data (smoke test light/dark OK, no console errors). Notes:
   hydration-safe motion runtime (no DOM attribute bookkeeping); stateful parts; overlay roots are display:contents wrappers.

@@ -25,6 +25,10 @@ export interface ChartProps extends NProps {
   legend?: boolean;
   label: string;
   centerLabel?: string;
+  /** Lowest value of the value axis (default 0), e.g. for prices that move in a narrow band. */
+  min?: number;
+  /** Formats value-axis labels (default: 1.2k style). */
+  formatValue?: (v: number) => string;
 }
 
 
@@ -44,7 +48,7 @@ function pathFor(pts: Array<[number, number]>, curve: string) {
 
 const colorVar = (i: number) => ({ color: `var(--n-color-chart-${i})` }) as CSSProperties;
 
-export function Chart({ variant = "default", nid, kind = "line", series, labels = [], height = 220, legend = true, label, centerLabel }: ChartProps) {
+export function Chart({ variant = "default", nid, kind = "line", series, labels = [], height = 220, legend = true, label, centerLabel, min: lo = 0, formatValue }: ChartProps) {
   const ref = useRef<HTMLElement>(null);
   const { chartCurve } = useBehavior(ref, { chartCurve: "smooth" });
   const [hover, setHover] = useState<number | null>(null);
@@ -59,12 +63,12 @@ export function Chart({ variant = "default", nid, kind = "line", series, labels 
   const H = kind === "spark" ? 48 : height;
   const pad = kind === "spark" ? { t: 4, r: 2, b: 4, l: 2 } : { t: 12, r: 8, b: 26, l: 36 };
   const all = series.flatMap((s) => s.data);
-  const max = Math.max(1, ...all) * 1.1;
+  const max = lo + (Math.max(lo + 1, ...all) - lo) * 1.1;
   const n = Math.max(...series.map((s) => s.data.length), 1);
   const x = (i: number) => pad.l + (n === 1 ? 0 : (i / (n - 1)) * (W - pad.l - pad.r));
-  const y = (v: number) => pad.t + (1 - v / max) * (H - pad.t - pad.b);
+  const y = (v: number) => pad.t + (1 - (v - lo) / (max - lo)) * (H - pad.t - pad.b);
 
-  const gridLines = [0, 0.25, 0.5, 0.75, 1].map((f) => ({ v: Math.round(max * f), y: y(max * f) }));
+  const gridLines = [0, 0.25, 0.5, 0.75, 1].map((f) => ({ v: Math.round(lo + (max - lo) * f), y: y(lo + (max - lo) * f) }));
 
   if (kind === "donut") {
     const total = series.reduce((a, s) => a + (s.data[0] ?? 0), 0) || 1;
@@ -118,7 +122,7 @@ export function Chart({ variant = "default", nid, kind = "line", series, labels 
               <g key={g.v}>
                 <line x1={pad.l} x2={W - pad.r} y1={g.y} y2={g.y} {...nPart("chart", "grid")} />
                 <text x={pad.l - 6} y={g.y + 3} textAnchor="end" {...nPart("chart", "axis")}>
-                  {g.v >= 1000 ? `${Math.round(g.v / 100) / 10}k` : g.v}
+                  {formatValue ? formatValue(g.v) : g.v >= 1000 ? `${Math.round(g.v / 100) / 10}k` : g.v}
                 </text>
               </g>
             ))

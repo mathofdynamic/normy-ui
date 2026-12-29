@@ -11,7 +11,7 @@ import { applyMode, applySystem, LS_CSS, LS_SYSTEM } from "@/engine/runtime/appl
 import { broadcast } from "@/engine/runtime/channel";
 import { compile } from "@/engine/compile";
 import { parseSystem } from "@/engine/system";
-import { STARTERS } from "@/engine/systems";
+import { READY_STYLES as STARTERS } from "@/engine/systems";
 import { STUDIO_SYSTEM } from "@/engine/systems/studio";
 import { STATES, type DesignSystem, type StateName } from "@/engine/types";
 import { Canvas } from "./canvas";
@@ -409,12 +409,15 @@ function Navigator() {
       </div>
       <div className="st-nav-scroll">
         {view === "pages"
-          ? (["Landing", "Dashboard", "Labs"] as const).map((g) => (
+          ? (["Sites", "Landing", "Dashboard", "Labs"] as const).map((g) => (
               <section key={g} className="st-nav-group">
-                <h4>{g === "Labs" ? "Tools" : g === "Landing" ? "Website" : "App"}</h4>
-                {PREVIEW_PAGES.filter((p) => p.group === g).map((p) => (
-                  <NavRow key={p.path} icon={p.icon} label={p.title} active={page === p.path} onClick={() => go(p.path)} />
-                ))}
+                <h4>{g === "Labs" ? "Tools" : g === "Landing" ? "Website" : g === "Sites" ? "Sample sites" : "App"}</h4>
+                {PREVIEW_PAGES.filter((p) => p.group === g).flatMap((p) => {
+                  const rows = [<NavRow key={p.path} icon={p.icon} label={p.title} active={page === p.path} onClick={() => go(p.path)} />];
+                  // Sample sites also come in Persian (right to left).
+                  if (g === "Sites") rows.push(<NavRow key={`${p.path}-fa`} icon={p.icon} label={`${p.title} · فارسی`} active={page === `${p.path}?lang=fa`} onClick={() => go(`${p.path}?lang=fa`)} />);
+                  return rows;
+                })}
               </section>
             ))
           : null}

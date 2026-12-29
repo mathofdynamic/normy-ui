@@ -5,7 +5,7 @@ import { applyMode, applySystem, LS_SYSTEM, resolveMode, storedMode, storedSyste
 import { broadcast } from "@/engine/runtime/channel";
 import { startMotion } from "@/engine/runtime/motion";
 import { startAgent } from "@/engine/runtime/agent";
-import { DEFAULT_SYSTEM } from "@/engine/systems";
+import { DEFAULT_SYSTEM, getStarter } from "@/engine/systems";
 
 /**
  * Applies the active design system on every page except the Studio
@@ -15,9 +15,12 @@ import { DEFAULT_SYSTEM } from "@/engine/systems";
 export function NormyRuntime() {
   useEffect(() => {
     if (location.pathname.startsWith("/studio")) return;
-    applySystem(storedSystem() ?? DEFAULT_SYSTEM);
-    const pref = storedMode();
-    applyMode(pref, false);
+    // ?style=<id>&mode=dark open a page in a given style without changing the saved one (setup, checks, screenshots).
+    const q = new URLSearchParams(location.search);
+    const style = q.get("style");
+    const qMode = q.get("mode");
+    applySystem((style ? getStarter(style) : undefined) ?? storedSystem() ?? DEFAULT_SYSTEM);
+    applyMode(qMode === "dark" || qMode === "light" ? qMode : storedMode(), false);
     // Start motion once streaming hydration has settled.
     let stopMotion = () => {};
     const go = () => (stopMotion = startMotion());

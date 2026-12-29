@@ -1,0 +1,73 @@
+/* Shop sample-site data. Product drawings and banner scenes are the shop-design skill's own original artwork,
+   exported to /public/sites/shop. Prices: en in dollars, fa in toman. */
+
+export interface ShopProduct { id: string; img: string; tone?: boolean; rate: string; colors: string[]; deal: boolean; en: { name: string; price: number; was?: number; ship?: string }; fa: { name: string; price: number; was?: number; ship?: string } }
+
+export const PRODUCTS: Record<string, ShopProduct> = {
+  "pan": {"id": "pan", "img": "/sites/shop/p-pan.svg", "rate": "4.6", "colors": ["#2f3a45", "#8c2f39"], "deal": true, "en": {"name": "Granite frying pan with wooden handle, 28 cm, all hobs", "price": 34, "was": 46, "ship": "Next day"}, "fa": {"name": "تابهٔ گرانیتی دسته‌چوبی سایز ۲۸ مناسب همهٔ اجاق‌ها", "price": 1290000, "was": 1790000, "ship": "ارسال فردا"}},
+  "pot": {"id": "pot", "img": "/sites/shop/p-pot.svg", "rate": "4.8", "colors": ["#a63a3a", "#24507a", "#2f3a45"], "deal": true, "en": {"name": "Enamelled cast-iron casserole with lid, 4 L", "price": 119, "was": 149, "ship": "!3 hours"}, "fa": {"name": "قابلمهٔ چدنی لعابی ۴ لیتری با در", "price": 4850000, "was": 6200000, "ship": "!۳ ساعته"}},
+  "kettle": {"id": "kettle", "img": "/sites/shop/p-kettle.svg", "rate": "4.4", "colors": ["#c9cfd6", "#23262f"], "deal": true, "en": {"name": "Steel electric kettle with thermometer, 1.7 L", "price": 58, "was": 72, "ship": "Next day"}, "fa": {"name": "کتری برقی استیل ۱.۷ لیتری با نشانگر دما", "price": 2380000, "was": 2990000, "ship": "ارسال فردا"}},
+  "mug": {"id": "mug", "img": "/sites/shop/p-mug.svg", "rate": "4.7", "colors": ["#5f8f86", "#c98f5a", "#efe8dc", "#2b2d36"], "deal": false, "en": {"name": "Handmade stoneware mug, 350 ml", "price": 14}, "fa": {"name": "ماگ سرامیکی دست‌ساز حجم ۳۵۰ میلی‌لیتر", "price": 245000}},
+  "plate": {"id": "plate", "img": "/sites/shop/p-plate.svg", "rate": "4.3", "colors": ["#c9d4d9", "#efe8dc"], "deal": false, "en": {"name": "12-piece stoneware dinner set for four", "price": 86, "was": 105}, "fa": {"name": "سرویس غذاخوری ۱۲ پارچهٔ چهار نفره", "price": 3150000, "was": 3900000}},
+  "bowl": {"id": "bowl", "img": "/sites/shop/p-bowl.svg", "rate": "4.5", "colors": ["#24507a", "#a63a3a"], "deal": false, "en": {"name": "Glazed serving bowl for nuts and snacks", "price": 22}, "fa": {"name": "کاسهٔ آجیل‌خوری سفالی لعاب‌دار", "price": 390000}},
+  "lamp": {"id": "lamp", "img": "/sites/shop/p-lamp.svg", "rate": "4.2", "colors": ["#e2c48f", "#efe8dc"], "deal": true, "en": {"name": "Table lamp with metal base and linen shade", "price": 45, "was": 56, "ship": "Next day"}, "fa": {"name": "آباژور رومیزی پایه‌فلزی با کلاهک کتان", "price": 1680000, "was": 2100000, "ship": "ارسال فردا"}, "tone": true},
+  "chair": {"id": "chair", "img": "/sites/shop/p-chair.svg", "rate": "4.1", "colors": ["#4f7a6c", "#b9654a", "#5c6270"], "deal": false, "en": {"name": "Upholstered dining chair with wooden legs", "price": 98}, "fa": {"name": "صندلی ناهارخوری پارچه‌ای پایه‌چوبی", "price": 3980000}},
+  "sofa": {"id": "sofa", "img": "/sites/shop/p-sofa.svg", "rate": "4.5", "colors": ["#7f93a8", "#b9654a", "#4f7a6c", "#efe8dc"], "deal": false, "en": {"name": "Two-seat fabric sofa, Sahel", "price": 540, "was": 640}, "fa": {"name": "مبل دو نفرهٔ راحتی مدل ساحل", "price": 21500000, "was": 25900000}},
+  "vase": {"id": "vase", "img": "/sites/shop/p-vase.svg", "rate": "4.4", "colors": ["#d8c3a5", "#f2f0ea"], "deal": true, "en": {"name": "Ceramic vase with faux olive stems", "price": 26, "was": 34, "ship": "Next day"}, "fa": {"name": "گلدان سرامیکی با شاخهٔ زیتون مصنوعی", "price": 540000, "was": 720000, "ship": "ارسال فردا"}},
+  "candle": {"id": "candle", "img": "/sites/shop/p-candle.svg", "rate": "4.8", "colors": ["#d9a441", "#7a9e7e"], "deal": false, "en": {"name": "Soy candle, lemon verbena", "price": 18, "ship": "!3 hours"}, "fa": {"name": "شمع معطر سویا با رایحهٔ به‌لیمو", "price": 285000, "ship": "!۳ ساعته"}, "tone": true},
+  "rug": {"id": "rug", "img": "/sites/shop/p-rug.svg", "rate": "4.9", "colors": ["#a63a3a", "#23324f"], "deal": false, "en": {"name": "Handwoven wool kilim, 100 × 150 cm", "price": 185, "was": 220}, "fa": {"name": "گلیم دستباف پشمی ۱۰۰ در ۱۵۰", "price": 7400000, "was": 8900000}},
+  "plant": {"id": "plant", "img": "/sites/shop/p-plant.svg", "rate": "4.6", "colors": [], "deal": false, "en": {"name": "Snake plant in ceramic pot, medium", "price": 24, "ship": "!3 hours"}, "fa": {"name": "گلدان سانسوریا سایز متوسط", "price": 460000, "ship": "!۳ ساعته"}},
+  "buds": {"id": "buds", "img": "/sites/shop/p-buds.svg", "rate": "4.3", "colors": ["#f1f2f4", "#23262f", "#24507a"], "deal": true, "en": {"name": "Wireless earbuds with charging case and noise cancelling", "price": 69, "was": 85, "ship": "Next day"}, "fa": {"name": "هندزفری بلوتوثی با کیس شارژ و حذف نویز", "price": 2890000, "was": 3600000, "ship": "ارسال فردا"}},
+  "head": {"id": "head", "img": "/sites/shop/p-head.svg", "rate": "4.7", "colors": ["#2b2d36", "#e8e2d6", "#24507a"], "deal": true, "en": {"name": "Over-ear wireless headphones, 40-hour battery", "price": 129, "was": 159, "ship": "Next day"}, "fa": {"name": "هدفون دورگوشی بی‌سیم با ۴۰ ساعت پخش", "price": 5150000, "was": 6400000, "ship": "ارسال فردا"}},
+  "speaker": {"id": "speaker", "img": "/sites/shop/p-speaker.svg", "rate": "4.4", "colors": ["#3f6f8f", "#a63a3a", "#23262f"], "deal": false, "en": {"name": "Waterproof portable speaker", "price": 82}, "fa": {"name": "اسپیکر قابل حمل ضدآب", "price": 3260000}},
+  "watch": {"id": "watch", "img": "/sites/shop/p-watch.svg", "rate": "4.5", "colors": ["#c5cad3", "#23262f", "#d8a7a0"], "deal": true, "en": {"name": "Smartwatch with sleep and heart-rate tracking", "price": 165, "was": 195, "ship": "Next day"}, "fa": {"name": "ساعت هوشمند با پایش خواب و ضربان قلب", "price": 6700000, "was": 7900000, "ship": "ارسال فردا"}, "tone": true},
+  "laptop": {"id": "laptop", "img": "/sites/shop/p-laptop.svg", "rate": "4.6", "colors": [], "deal": false, "en": {"name": "14-inch light laptop, 16 GB memory", "price": 990, "was": 1090}, "fa": {"name": "لپ‌تاپ ۱۴ اینچی سبک، ۱۶ گیگابایت رم", "price": 68500000, "was": 72900000}},
+  "phone": {"id": "phone", "img": "/sites/shop/p-phone.svg", "rate": "4.4", "colors": ["#9fb8c9", "#23262f"], "deal": false, "en": {"name": "Dual-SIM phone, 256 GB", "price": 460, "ship": "Next day"}, "fa": {"name": "گوشی موبایل دو سیم‌کارت ۲۵۶ گیگابایت", "price": 32900000, "ship": "ارسال فردا"}},
+  "bag": {"id": "bag", "img": "/sites/shop/p-bag.svg", "rate": "4.6", "colors": ["#9a5b34", "#23262f", "#7a2632"], "deal": true, "en": {"name": "Women's leather handbag", "price": 108, "was": 132}, "fa": {"name": "کیف دستی چرم طبیعی زنانه", "price": 4250000, "was": 5300000}},
+  "shoe": {"id": "shoe", "img": "/sites/shop/p-shoe.svg", "rate": "4.2", "colors": ["#5c6b7a", "#23262f", "#e8e2d6"], "deal": true, "en": {"name": "Men's lightweight walking shoes", "price": 66, "was": 84}, "fa": {"name": "کفش پیاده‌روی سبک مردانه", "price": 2650000, "was": 3400000}},
+  "coat": {"id": "coat", "img": "/sites/shop/p-coat.svg", "rate": "4.4", "colors": ["#a07c5b", "#23262f"], "deal": true, "en": {"name": "Double-breasted wool coat", "price": 172, "was": 230}, "fa": {"name": "پالتوی پشمی دو ردیف دکمه", "price": 6900000, "was": 9200000}},
+  "hat": {"id": "hat", "img": "/sites/shop/p-hat.svg", "rate": "4.3", "colors": ["#4f7a6c", "#a63a3a", "#d9a441"], "deal": false, "en": {"name": "Chunky wool beanie", "price": 19, "ship": "Next day"}, "fa": {"name": "کلاه بافت پشمی زمستانی", "price": 320000, "ship": "ارسال فردا"}},
+  "back": {"id": "back", "img": "/sites/shop/p-back.svg", "rate": "4.7", "colors": ["#38506b", "#23262f"], "deal": false, "en": {"name": "Water-resistant laptop backpack, 20 L", "price": 52, "was": 64, "ship": "Next day"}, "fa": {"name": "کوله‌پشتی لپ‌تاپ ضدآب ۲۰ لیتری", "price": 1950000, "was": 2450000, "ship": "ارسال فردا"}},
+  "bear": {"id": "bear", "img": "/sites/shop/p-bear.svg", "rate": "4.9", "colors": ["#b98a5b", "#e8e2d6"], "deal": true, "en": {"name": "Soft teddy bear, 40 cm", "price": 28, "was": 36, "ship": "!3 hours"}, "fa": {"name": "خرس عروسکی نرم ۴۰ سانتی", "price": 590000, "was": 760000, "ship": "!۳ ساعته"}},
+  "blocks": {"id": "blocks", "img": "/sites/shop/p-blocks.svg", "rate": "4.8", "colors": [], "deal": false, "en": {"name": "Wooden learning blocks, 24 pieces", "price": 25}, "fa": {"name": "مکعب‌های چوبی آموزشی ۲۴ تکه", "price": 480000}},
+  "honey": {"id": "honey", "img": "/sites/shop/p-honey.svg", "rate": "4.7", "colors": [], "deal": false, "en": {"name": "Raw mountain honey, 1 kg", "price": 21}, "fa": {"name": "عسل گون طبیعی یک کیلویی", "price": 690000}},
+  "coffee": {"id": "coffee", "img": "/sites/shop/p-coffee.svg", "rate": "4.8", "colors": [], "deal": true, "en": {"name": "Whole-bean arabica coffee, 250 g", "price": 16, "was": 19, "ship": "Next day"}, "fa": {"name": "قهوهٔ عربیکا دان ۲۵۰ گرمی", "price": 520000, "was": 610000, "ship": "ارسال فردا"}, "tone": true},
+  "cream": {"id": "cream", "img": "/sites/shop/p-cream.svg", "rate": "4.4", "colors": [], "deal": true, "en": {"name": "Hyaluronic face cream, 50 ml", "price": 19, "was": 26, "ship": "Next day"}, "fa": {"name": "کرم آبرسان صورت با هیالورونیک اسید", "price": 375000, "was": 520000, "ship": "ارسال فردا"}, "tone": true},
+  "serum": {"id": "serum", "img": "/sites/shop/p-serum.svg", "rate": "4.5", "colors": [], "deal": false, "en": {"name": "Vitamin C brightening serum, 30 ml", "price": 27}, "fa": {"name": "سرم روشن‌کنندهٔ ویتامین C سی میلی‌لیتری", "price": 640000}},
+};
+
+export interface BanObj { src: string; x: string; w: string; b: string; rot?: string }
+export const BAN_OBJS: Record<string, BanObj[]> = {
+  b1: [{"src": "/sites/shop/b1-o0.svg", "x": "14%", "w": "70%", "b": "-26%"}, {"src": "/sites/shop/b1-o1.svg", "x": "62%", "w": "39%", "b": "10%"}, {"src": "/sites/shop/b1-o2.svg", "x": "14%", "w": "58%", "b": "3%"}, {"src": "/sites/shop/b1-o3.svg", "x": "-2%", "w": "28%", "b": "-2%"}, {"src": "/sites/shop/b1-o4.svg", "x": "50%", "w": "27%", "b": "-9%", "rot": "-4deg"}, {"src": "/sites/shop/b1-o5.svg", "x": "18%", "w": "19%", "b": "-9%"}, {"src": "/sites/shop/b1-o6.svg", "x": "76%", "w": "16%", "b": "-3%"}],
+  b2: [{"src": "/sites/shop/b2-o0.svg", "x": "32%", "w": "46%", "b": "4%"}, {"src": "/sites/shop/b2-o1.svg", "x": "4%", "w": "40%", "b": "2%"}, {"src": "/sites/shop/b2-o2.svg", "x": "70%", "w": "32%", "b": "0%"}],
+  b3: [{"src": "/sites/shop/b3-o0.svg", "x": "38%", "w": "50%", "b": "0%"}, {"src": "/sites/shop/b3-o1.svg", "x": "10%", "w": "36%", "b": "0%"}, {"src": "/sites/shop/b3-o2.svg", "x": "72%", "w": "30%", "b": "-3%"}],
+  b4: [{"src": "/sites/shop/b4-o0.svg", "x": "8%", "w": "72%", "b": "4%"}],
+  b5: [{"src": "/sites/shop/b5-o0.svg", "x": "6%", "w": "72%", "b": "2%"}],
+  b6: [{"src": "/sites/shop/b6-o0.svg", "x": "4%", "w": "78%", "b": "2%"}],
+  b7: [{"src": "/sites/shop/b7-o0.svg", "x": "6%", "w": "72%", "b": "8%"}],
+  b8: [{"src": "/sites/shop/b8-o0.svg", "x": "14%", "w": "74%", "b": "-6%"}, {"src": "/sites/shop/b8-o1.svg", "x": "4%", "w": "34%", "b": "12%"}],
+  b9: [{"src": "/sites/shop/b9-o0.svg", "x": "38%", "w": "36%", "b": "12%"}, {"src": "/sites/shop/b9-o1.svg", "x": "12%", "w": "30%", "b": "10%"}, {"src": "/sites/shop/b9-o2.svg", "x": "66%", "w": "28%", "b": "10%"}],
+  b10: [{"src": "/sites/shop/b10-o0.svg", "x": "28%", "w": "44%", "b": "8%"}, {"src": "/sites/shop/b10-o1.svg", "x": "6%", "w": "32%", "b": "4%"}],
+  b11: [{"src": "/sites/shop/b11-o0.svg", "x": "22%", "w": "48%", "b": "4%"}],
+};
+
+export const CATS: Array<{ en: string; fa: string; arts: string[] }> = [
+  {"en": "Kitchen", "fa": "آشپزخانه", "arts": ["/sites/shop/c0-0.svg", "/sites/shop/c0-1.svg"]},
+  {"en": "Home", "fa": "خانه و دکور", "arts": ["/sites/shop/c1-0.svg", "/sites/shop/c1-1.svg"]},
+  {"en": "Tech", "fa": "دیجیتال", "arts": ["/sites/shop/c2-0.svg", "/sites/shop/c2-1.svg"]},
+  {"en": "Computers", "fa": "رایانه", "arts": ["/sites/shop/c3-0.svg", "/sites/shop/c3-1.svg"]},
+  {"en": "Clothing", "fa": "پوشاک", "arts": ["/sites/shop/c4-0.svg", "/sites/shop/c4-1.svg"]},
+  {"en": "Shoes", "fa": "کفش", "arts": ["/sites/shop/c5-0.svg", "/sites/shop/c5-1.svg"]},
+  {"en": "Beauty", "fa": "زیبایی", "arts": ["/sites/shop/c6-0.svg", "/sites/shop/c6-1.svg"]},
+  {"en": "Kids", "fa": "کودک", "arts": ["/sites/shop/c7-0.svg", "/sites/shop/c7-1.svg"]},
+  {"en": "Pantry", "fa": "خوراکی", "arts": ["/sites/shop/c8-0.svg", "/sites/shop/c8-1.svg"]},
+  {"en": "Appliances", "fa": "لوازم برقی", "arts": ["/sites/shop/c9-0.svg", "/sites/shop/c9-1.svg"]},
+  {"en": "Tools", "fa": "ابزار", "arts": ["/sites/shop/c10-0.svg", "/sites/shop/c10-1.svg"]},
+  {"en": "Plants", "fa": "گل و گیاه", "arts": ["/sites/shop/c11-0.svg", "/sites/shop/c11-1.svg"]},
+  {"en": "Books", "fa": "کتاب و هنر", "arts": ["/sites/shop/c12-0.svg", "/sites/shop/c12-1.svg"]},
+  {"en": "Sport", "fa": "ورزش", "arts": ["/sites/shop/c13-0.svg", "/sites/shop/c13-1.svg"]},
+  {"en": "Jewellery", "fa": "طلا و زیور", "arts": ["/sites/shop/c14-0.svg", "/sites/shop/c14-1.svg"]},
+  {"en": "Leisure", "fa": "سرگرمی", "arts": ["/sites/shop/c15-0.svg", "/sites/shop/c15-1.svg"]},
+  {"en": "Travel", "fa": "سفر", "arts": ["/sites/shop/c16-0.svg", "/sites/shop/c16-1.svg"]},
+  {"en": "Gift cards", "fa": "کارت هدیه", "arts": ["/sites/shop/c17-0.svg"]},
+];

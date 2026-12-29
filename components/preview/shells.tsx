@@ -4,7 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { AppShell as AppShellFrame, Avatar, Badge, Button, CommandPalette, Dock, Dropdown, Footer, IconButton, Input, Navbar, Row, Sidebar, Stack, Text, Toaster, useCommandShortcut, type CommandItem } from "@/components/normy";
 import { applyMode, applySystem, motionReduced, motionSpeed, storedMode } from "@/engine/runtime/apply";
-import { STARTERS } from "@/engine/systems";
+import { ALL_STYLES } from "@/engine/systems";
 import { PREVIEW_PAGES } from "./pages";
 
 /* ---------------- brand ---------------- */
@@ -79,7 +79,7 @@ export function PreviewToolbar() {
   if (embedded) return null;
   const items: CommandItem[] = [
     ...PREVIEW_PAGES.map((p) => ({ id: p.path, group: p.group, label: p.title, icon: p.icon, onSelect: () => router.push(p.path) })),
-    ...STARTERS.map((s) => ({ id: `sys-${s.meta.id}`, group: "Apply design system", label: s.meta.name, icon: "palette" as const, onSelect: () => applySystem(s, { persist: true }) })),
+    ...ALL_STYLES.map((s) => ({ id: `sys-${s.meta.id}`, group: "Apply design system", label: s.meta.name, icon: "palette" as const, onSelect: () => applySystem(s, { persist: true }) })),
     { id: "studio", group: "Go", label: "Open in Studio", icon: "sliders", onSelect: () => router.push("/studio") },
     { id: "hub", group: "Go", label: "Normy home", icon: "home", onSelect: () => router.push("/") },
   ];
@@ -107,7 +107,7 @@ export function PreviewToolbar() {
 export function PreviewFrame({ children }: { children: ReactNode }) {
   const router = useRouter();
   useEffect(() => {
-    if (window.parent === window) applyMode(storedMode(), false);
+    if (window.parent === window && !new URLSearchParams(location.search).has("mode")) applyMode(storedMode(), false);
   }, []);
   // The Studio switches canvas pages through the router, like a visitor clicking a link.
   useEffect(() => {

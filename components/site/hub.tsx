@@ -9,7 +9,7 @@ import { LibraryCover } from "@/components/studio/system-thumb";
 import { COMPONENTS } from "@/engine/components";
 import { registryStats } from "@/engine/registry";
 import { applyMode, applySystem, currentSystem, onApply, resolveMode, storedMode } from "@/engine/runtime/apply";
-import { STARTERS } from "@/engine/systems";
+import { READY_STYLES, STARTERS } from "@/engine/systems";
 import { AgentsScene } from "./agents-scene";
 import { HeroStage } from "./hero-stage";
 import { DepthPanel, Reveal, Steps } from "./parts";
@@ -176,7 +176,7 @@ export function Hub() {
           <div className="lp-frame lp-facts-row">
             {[
               [String(COMPONENTS.length), "components"],
-              [String(STARTERS.length), "starter looks"],
+              [String(READY_STYLES.length), "ready-made styles"],
               [String(st.total), "properties to tune"],
               ["2", "modes, light and dark"],
             ].map(([v, l], n) => (

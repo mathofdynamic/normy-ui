@@ -33,13 +33,15 @@ await p.goto(`${BASE}/studio`, { waitUntil: "load" });
 await p.waitForSelector(".ws-shell", { timeout: 120000 });
 ok(await p.getByRole("button", { name: "New library" }).first().isVisible(), "workspace shows New library");
 
-// 1. Setup wizard: name → look → colour → type → motion → create
+// 1. Setup wizard: kind of site → style → colour → type → motion → create
 await p.getByRole("button", { name: "New library" }).first().click();
 await p.waitForURL(/\/studio\/new/);
+await p.getByRole("radio", { name: /Product or SaaS site/ }).click();
 await p.getByLabel("Library name").fill("E2E Test");
 await p.getByRole("button", { name: /Continue/ }).click();
+ok((await p.getByText("Made for product or saas site").count()) > 0, "style step lists styles made for the chosen kind");
 await p.getByRole("radio", { name: /Brutalist/ }).click();
-await p.getByRole("button", { name: /Continue/ }).click();
+await p.getByRole("button", { name: /Fine-tune first/ }).click();
 await p.getByRole("radio", { name: "Violet" }).click();
 const previewBtn = p.frameLocator("iframe[title='Live preview of your library']").locator('[data-n-id="hero-cta"]');
 await previewBtn.waitFor({ state: "visible", timeout: 60000 }).catch(() => {});

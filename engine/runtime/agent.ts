@@ -209,8 +209,10 @@ export function startAgent() {
   document.addEventListener("pointermove", onMove, true);
   document.addEventListener("click", onClick, true);
   const tick = setInterval(() => {
-    if (location.pathname !== lastPath) {
-      lastPath = location.pathname;
+    // The query counts too: sample sites switch to Persian with ?lang=fa.
+    const here = location.pathname + location.search;
+    if (here !== lastPath) {
+      lastPath = here;
       post({ type: "ready", path: lastPath });
       setTimeout(sendInstances, 400);
     }

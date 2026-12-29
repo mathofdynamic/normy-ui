@@ -3,7 +3,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Icon } from "@/components/normy/icon";
 import { GROUPS, TOKENS } from "@/engine/registry";
-import { STARTERS } from "@/engine/systems";
+import { READY_STYLES as STARTERS } from "@/engine/systems";
 import type { GroupId } from "@/engine/types";
 import { matchSearch, TokenRow } from "./inspector";
 import { restyleFrom } from "./libraries";

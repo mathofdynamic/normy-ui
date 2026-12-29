@@ -3744,6 +3744,115 @@ div.st-choice {
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+.ob-look-ref {
+  font-size: 0.6875rem;
+  font-style: normal;
+  color: var(--n-color-accent-text);
+}
+.ob-group-label {
+  margin: 0 0 0.625rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.ob-looks + .ob-group-label {
+  margin-top: 1.75rem;
+}
+.ob-cats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin-bottom: 1.75rem;
+}
+.ob-cat {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3.75rem;
+  padding: 0.625rem 0.875rem;
+  border: 1px solid var(--n-color-border);
+  border-radius: 10px;
+  background: var(--n-color-surface-raised);
+  color: var(--n-color-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.ob-cat > svg {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  color: var(--n-color-text-subtle);
+}
+.ob-cat span {
+  display: flex;
+  flex-direction: column;
+  gap: 0.0625rem;
+  min-width: 0;
+}
+.ob-cat b {
+  font-weight: 600;
+}
+.ob-cat small,
+.ob-langs small {
+  font-size: 0.75rem;
+  color: var(--n-color-text-subtle);
+}
+.ob-cat:hover {
+  border-color: var(--n-color-border-strong);
+}
+.ob-cat[data-active] {
+  border-color: var(--n-color-accent);
+  box-shadow: 0 0 0 1px var(--n-color-accent), 0 0 0 4px var(--n-color-accent-soft);
+}
+.ob-cat[data-active] > svg {
+  color: var(--n-color-accent-text);
+}
+.ob-cat:focus-visible {
+  outline: 2px solid var(--n-color-focus);
+  outline-offset: 2px;
+}
+.ob-langs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.ob-langs .ob-purpose {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0;
+  height: 3.5rem;
+}
+.ob-langs .ob-purpose:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.ob-pages {
+  display: flex;
+  gap: 0.125rem;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ob-pages button {
+  flex: none;
+  height: 1.625rem;
+  padding: 0 0.625rem;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--n-color-text-subtle);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+.ob-pages button:hover {
+  color: var(--n-color-text);
+}
+.ob-pages button[data-active] {
+  background: var(--n-color-surface-sunken);
+  color: var(--n-color-text);
+}
 .ob-look:hover {
   border-color: var(--n-color-border-strong);
 }
@@ -3992,6 +4101,9 @@ div.st-choice {
   }
 }
 @media (max-width: 480px) {
+  .ob-cats {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .ob-purposes {
     grid-template-columns: minmax(0, 1fr);
   }

@@ -251,3 +251,24 @@ interface was tiny, and nothing could be resized. These decisions answer that re
 61. **Resets stay at zero specificity.** `button { font: inherit }` outranked the engine's `:where()`
     size rules, so every `<button>` Normy Button ignored its size's font size while link buttons kept
     it. The reset in `app/globals.css` and in the kit's `base.css` is now `:where(button, …)`.
+62. **Presets come from the design skills, and stay plain systems.** Each design-direction skill
+    (made by the design-system-extractor from a real site) is converted into an ordinary Normy
+    system in `engine/systems/presets/`: tokens, dark, rules, and a guide with the skill's do/don't
+    rules. No preset ships its own component code, so every preset stays editable in the Studio and
+    exports to the Agent Kit like any library. Signature pieces of a sample site are reached with
+    rules scoped by `nid` (instance) or by custom variants the preset registers; under another style
+    they fall back to the plain component. Fidelity is checked by screenshotting the skill's own
+    template next to the Normy page with the preset (`screenshots/presets/<id>/ref-*` vs `normy-*`).
+    Names are our own ("Bazaar", "Harvest"…); setup says "In the spirit of <site>" as a credit.
+63. **Setup asks for the kind of website first.** Categories (`engine/systems/categories.ts`) carry
+    sample pages and recommended styles. Step 2 lists the recommended styles first and every other
+    style after them, all previewed live on that category's sample site, with page tabs, a preview-
+    only light/dark switch (dark-first styles open in dark) and "open full page". "Use <style>"
+    creates the library at once; "Fine-tune first" goes on to colour, type and motion.
+64. **Persian is a language of the same system, not another system.** Sample sites read `?lang=fa`
+    and switch to Persian and right-to-left (`components/preview/site-lang.tsx`). Preset font stacks
+    fall back to Vazirmatn for Persian glyphs, and a system can carry `fa` token overrides (emitted
+    as `:root:lang(fa)`) for the Persian type scale, leading and tracking. Unfinished presets
+    describe themselves as "Placeholder…" and are hidden by `READY_STYLES`.
+65. **`?style=<id>&mode=dark` on any page** applies a style without saving it, for setup's "open full
+    page", for checks and for screenshots.

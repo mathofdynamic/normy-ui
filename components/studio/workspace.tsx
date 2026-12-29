@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Dialog, DialogContent, Toaster, useToast } from "@/components/normy";
 import { Icon } from "@/components/normy/icon";
-import { STARTERS } from "@/engine/systems";
+import { DEFAULT_SYSTEM, READY_STYLES as STARTERS } from "@/engine/systems";
 import { useChromeTheme } from "./chrome";
 import { deleteLibrary, downloadJson, duplicateLibrary, editorPath, getLibrary, importLibrary, listLibraries, migrateLegacyDraft, recentMap, renameLibrary, timeAgo, type LibrarySummary } from "./libraries";
 import { Menu, Pick } from "./menu";
@@ -32,7 +32,7 @@ function Sidebar({ view, setView, counts, mode, setMode }: { view: View; setView
   const nav: Array<{ id: View; label: string; icon: Parameters<typeof Icon>[0]["name"] }> = [
     { id: "recents", label: "Recents", icon: "clock" },
     { id: "all", label: "All libraries", icon: "layers" },
-    { id: "starters", label: "Starter looks", icon: "palette" },
+    { id: "starters", label: "Styles", icon: "palette" },
   ];
   return (
     <aside className="ws-side">
@@ -159,7 +159,7 @@ function Empty({ onNew }: { onNew: () => void }) {
   return (
     <div className="ws-empty">
       <span className="ws-empty-art">
-        <LibraryCover system={STARTERS[0]} />
+        <LibraryCover system={DEFAULT_SYSTEM} />
       </span>
       <h2>Build your first library</h2>
       <p>A library is your own design system: colours, type, components and motion, ready for your pages and your AI agents. Setup takes about a minute.</p>
@@ -243,7 +243,7 @@ function WorkspaceInner() {
         <header className="ws-top">
           <label className="ws-search">
             <Icon name="search" />
-            <input placeholder={view === "starters" ? "Search starter looks" : "Search libraries"} aria-label="Search" value={q} onChange={(e) => setQ(e.target.value)} />
+            <input placeholder={view === "starters" ? "Search styles" : "Search libraries"} aria-label="Search" value={q} onChange={(e) => setQ(e.target.value)} />
           </label>
           <div className="ws-top-actions">
             <button type="button" className="st-btn st-btn-ghost" onClick={() => file.current?.click()}>
